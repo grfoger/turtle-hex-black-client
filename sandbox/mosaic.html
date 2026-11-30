@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Квартал из модулей</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #f4f1ea; color: #222; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: 1px solid #ddd; }
+  main { display: flex; gap: 12px; padding: 12px; align-items: flex-start; }
+  #svg { flex: 1; min-width: 0; aspect-ratio: 1.1; max-height: calc(100vh - 80px); background: #fff; border: 1px solid #bbb; display: block; }
+  .side { width: 260px; } .card { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Квартал из модулей: ромб 2×2, параллелограмм 2×3, цветок 7 + заполнители</b>
+  <label>Квартал q <input id="q" type="number" value="2" style="width:46px"> r <input id="r" type="number" value="-1" style="width:46px"></label>
+  <label>Сид <input id="seed" type="number" value="1" style="width:56px"></label>
+  <button id="next">другой вариант</button>
+  <label><input id="codes" type="checkbox" checked> договоры S на рёбрах</label>
+</header>
+<main>
+  <svg id="svg"></svg>
+  <div class="side">
+    <div class="card"><pre id="info"></pre></div>
+    <div class="card" id="legend"></div>
+    <div class="card" style="color:#555">Улицы идут внутри модулей прямо через центры гексов 10 м (как дороги на плитках Каркассона). Где улица пересекает границу двух модулей — на этом ребре договор <b style="color:#c62828">S</b>; остальные рёбра между модулями — открытые. Цветок — место для особого объекта: улицы его обходят.</div>
+  </div>
+</main>
+<script type="module">
+import { setSeed } from './src/core/random.js';
+import { town } from './src/town/town.js';
+import { SHAPES, buildMosaic } from './src/town/mosaic.js';
+import { R10, NB, tileCenter, edgeMid } from './src/town/tiles.js';
+const $ = id => document.getElementById(id), f = v => v.toFixed(2), COL = Object.fromEntries(SHAPES.map(s => [s.id, s.color]));
+$('legend').innerHTML = SHAPES.map(s => `<div><span style="display:inline-block;width:12px;height:12px;background:${s.color};border-radius:2px;vertical-align:-1px"></span> ${s.name}</div>`).join('');
+function draw() {
+  setSeed(1); town.R = 4; const X = buildMosaic(+$('q').value, +$('r').value, +$('seed').value || 1), C = X.center;
+  const hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
+  let s = '', bd = '', st = '', cs = '';
+  for (const c of X.cells.values()) { s += `<polygon points="${hex(c.q, c.r).map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="${COL[X.mods[c.mod].shape]}" stroke="#0002" stroke-width="0.1"/>`;
+    const v = hex(c.q, c.r); for (let k = 0; k < 6; k++) { const n = X.cells.get((c.q + NB[k][0]) + ',' + (c.r + NB[k][1])); if (!n || n.mod !== c.mod) bd += `M${f(v[k][0])},${f(v[k][1])}L${f(v[(k + 1) % 6][0])},${f(v[(k + 1) % 6][1])}`; } }
+  for (const [c, k] of X.links) { const a = tileCenter(c.q, c.r), b = edgeMid(c.q, c.r, k); st += `M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`; }
+  if ($('codes').checked) for (const [key, v] of X.code) if (v === 'S') { const [q, r, k] = key.split(',').map(Number), m = edgeMid(q, r, k); cs += `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.1" fill="#c62828" stroke="#fff" stroke-width="0.3"/>`; }
+  $('svg').setAttribute('viewBox', `${f(C[0] - 60)} ${f(C[1] - 56)} 120 112`);
+  $('svg').innerHTML = s + `<path d="${st}" stroke="#8f8573" stroke-width="4" stroke-linecap="round" fill="none"/><path d="${st}" stroke="#cfc3ab" stroke-width="3" stroke-linecap="round" fill="none"/><path d="${bd}" stroke="#2C2C2A" stroke-width="0.6" stroke-linecap="round" fill="none"/>` + cs;
+  const sh = {}; X.mods.forEach(m => sh[m.shape] = (sh[m.shape] || 0) + 1);
+  $('info').textContent = `модулей ${X.mods.length}: ${SHAPES.map(s => s.name + ' ' + (sh[s.id] || 0)).join(', ')}\nгексов с улицей ${X.street.size}, выходов ${X.entries.length}\nрёбер с договором S ${Math.round([...X.code.values()].filter(v => v === 'S').length / 2)}\nбез доступа к улице ${X.noAccess} (одиночные заполнители)`;
+}
+$('next').addEventListener('click', () => { $('seed').value = (+$('seed').value || 1) + 1; draw(); });
+for (const id of ['q', 'r', 'seed', 'codes']) $(id).addEventListener('change', draw);
+draw();
+</script>
+</body>
+</html>
