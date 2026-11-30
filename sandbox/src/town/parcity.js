@@ -1,6 +1,9 @@
 // Опыт: город из кварталов с одной раскладкой (паркет пользователя): центральная полоса из двух блоков по 35 гексов
 // и два крыла по 15. Договор квартала — 3 места выхода улицы на каждом ребре (слоты −1/0/1, как в генераторе мира).
-// Внутри: 3 места на границе блоков (на одной линии с выходами), по 2 места на каждой границе блок–крыло.
+// Оба блока-прямоугольника — одна деталь с одним договором (BLOCK_SLOTS): 3 места по каждой длинной стороне
+// (на одной линии с выходами ребра квартала), 2 по каждой короткой — на 3-м изломе сверху и 4-м снизу.
+// У верхнего блока верхнее место короткой стороны выходит на косое ребро квартала (стык напрямую с соседом).
+// Крыло — вторая деталь: остальные места косых рёбер и ответные места блоков.
 // Квартал поворачивается (120° и зеркало — точно; 60° — зубцы на рёбрах передаются соседнему модулю).
 // Улицы внутри модуля соединяют его занятые места прямыми и поворотами на 60°.
 import { CHILD_OFFSETS, childRound, toPx } from '../core/hex.js';
@@ -12,31 +15,46 @@ import { R10, NB, tileCenter } from './tiles.js';
 
 const K = (q, r) => q + ',' + r, KE = [0, 5, 4, 3, 2, 1], NS = strHash('parcity');
 const ad = (a, b) => Math.min(Math.abs(a - b), 6 - Math.abs(a - b));
-// раскладка пользователя (parquet.json) в порядке CHILD_OFFSETS: T — верхний блок, B — нижний, L/R — крылья
+// раскладка пользователя (parquet.json) в порядке CHILD_OFFSETS: T — верхний блок, B — нижний, L/R — крылья.
+// Угловые клетки верхнего блока у верхних косых рёбер остаются блоку: место выхода там — стык блока напрямую
+// с соседом (улица по перпендикуляру к ребру идёт прямо в блок).
 const BASE = 'TTTTTTTTTTTTTTLTTTRTTTTLTTTRLTTTTRLTTTRLTTTTRLLBBBRRLBBBBRLLBBBRRLBBBBRLBBBRLBBBBRLBBBRBBBBLBBBRBBBB';
 export const MODS = ['T', 'B', 'L', 'R'];
-export const MOD_NAME = { T: 'блок 35', B: 'блок 35', L: 'крыло 15', R: 'крыло 15' };
+export const MOD_NAME = { T: 'блок', B: 'блок', L: 'крыло', R: 'крыло' };
 const baseMap = new Map(CHILD_OFFSETS.map(([q, r], i) => [K(q, r), BASE[i]]));
 const owned = new Set(CHILD_OFFSETS.map(([q, r]) => K(q, r)));
 const rot = ([q, r]) => [-r, q + r], mir = ([q, r]) => [-q, r + q];   // поворот на 60°: ребро k → k+1; зеркало: k → 2−k
 
-// ---- внутренние места в исходной ориентации: [клетка, ребро наружу из модуля A] ----
+// ---- договор блока в его собственных координатах: столбец 0..6 слева направо, ряд 0..4 сверху вниз ----
+// Оба блока — одна и та же деталь (нижний = верхний, сдвинутый на 5 рядов), поэтому договор у них один.
+export const BLOCK_SLOTS = [
+  ...[1, 3, 5].map(c => ({ c, row: 0, k: 4 })),   // длинная сторона сверху: 3 места
+  ...[1, 3, 5].map(c => ({ c, row: 4, k: 1 })),   // длинная сторона снизу: 3 места
+  ...[1, 3].map(row => ({ c: 0, row, k: 3 })),    // короткая слева: 3-й излом сверху и 4-й излом снизу
+  ...[1, 3].map(row => ({ c: 6, row, k: 5 })),    // короткая справа — так же
+];
+const blockCell = (A, c, row) => { const q = c - 3, col = CHILD_OFFSETS.filter(([a, r]) => a === q && baseMap.get(K(a, r)) === A).sort((x, y) => x[1] - y[1]); return col[row]; };
+// места в исходной ориентации: { клетка, ребро наружу из модуля A, сосед B } — только между модулями квартала
+// (места блока на краю квартала совпадают с выходами рёбер квартала и берутся оттуда)
 function baseSlots() {
-  const outer = [];   // выходы на верхнем ребре квартала (x слотов)
-  let top = null; for (let e = 0; e < 6; e++) { const p = portXY(0, 0, e, 0, QR); if (!top || p[1] < top.y) top = { e, y: p[1] }; }
-  for (const s of [-1, 0, 1]) outer.push(portXY(0, 0, top.e, s, QR)[0]);
-  const edges = (A, B) => { const out = []; for (const [q, r] of CHILD_OFFSETS) { if (baseMap.get(K(q, r)) !== A) continue;
-    for (let k = 0; k < 6; k++) { const n = K(q + NB[k][0], r + NB[k][1]); if (baseMap.get(n) === B) { const c = tileCenter(q, r), a = Math.PI / 3 * k + Math.PI / 6; out.push({ q, r, k, x: c[0] + 5 * Math.cos(a), y: c[1] + 5 * Math.sin(a) }); } } } return out; };
-  const slots = [];
-  // граница блоков: напротив выходов верхнего ребра, предпочитая ребро «прямо вниз» (k=1)
-  const tb = edges('T', 'B');
-  for (const x of outer) { const e = tb.reduce((a, b) => (Math.abs(b.x - x) + (b.k === 1 ? 0 : 3)) < (Math.abs(a.x - x) + (a.k === 1 ? 0 : 3)) ? b : a); slots.push({ q: e.q, r: e.r, k: e.k, A: 'T', B: 'B' }); }
-  // блок–крыло: по два места на четверти и трёх четвертях границы
-  for (const A of ['T', 'B']) for (const W of ['L', 'R']) { const list = edges(A, W).sort((a, b) => a.y - b.y); if (!list.length) continue;
-    for (const f of [0.25, 0.75]) { const e = list[Math.round((list.length - 1) * f)]; slots.push({ q: e.q, r: e.r, k: e.k, A, B: W }); } }
+  const slots = [], seen = new Set();
+  for (const A of ['T', 'B']) for (const s of BLOCK_SLOTS) { const [q, r] = blockCell(A, s.c, s.row), n = [q + NB[s.k][0], r + NB[s.k][1]], B = baseMap.get(K(n[0], n[1]));
+    if (!B || B === A) continue; const e1 = K(q, r) + '|' + s.k, e2 = K(n[0], n[1]) + '|' + (s.k + 3) % 6; if (seen.has(e2)) continue; seen.add(e1);
+    slots.push({ q, r, k: s.k, A, B }); }
   return slots;
 }
 const SLOTS = baseSlots();
+// места на рёбрах квартала в исходной ориентации: клетка внутри квартала и ребро наружу
+const basePorts = () => { const out = []; for (let e = 0; e < 6; e++) { const k = KE[e]; for (const s of [-1, 0, 1]) { const p = portXY(0, 0, e, s, QR); let [q, r] = childRound(p[0] / R10, p[1] / R10); if (!owned.has(K(q, r))) { q -= NB[k][0]; r -= NB[k][1]; } out.push({ q, r, k }); } } return out; };
+// две детали квартала (блок и крыло; второе крыло — зеркальное) со всеми своими местами
+export function pieces() {
+  const ports = basePorts();
+  return ['T', 'L'].map(id => ({ id, name: id === 'T' ? 'Блок (прямоугольник), 35' : 'Крыло (треугольник), 15',
+    cells: CHILD_OFFSETS.filter(([q, r]) => baseMap.get(K(q, r)) === id),
+    slots: [...ports.filter(p => baseMap.get(K(p.q, p.r)) === id).map(p => ({ ...p, outer: true })),
+      ...SLOTS.filter(s => s.A === id).map(s => ({ q: s.q, r: s.r, k: s.k, outer: false })),
+      ...SLOTS.filter(s => s.B === id).map(s => ({ q: s.q + NB[s.k][0], r: s.r + NB[s.k][1], k: (s.k + 3) % 6, outer: false }))] }));
+}
 
 // ---- раскладка квартала в повороте rk (0..5) и зеркале m ----
 const layoutCache = new Map();
@@ -114,11 +132,19 @@ export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3 } =
       const mid = md.cells.reduce((a, c) => { const u = tileCenter(c.q, c.r), v = tileCenter(a.q, a.r); return Math.hypot(u[0] - cx, u[1] - cy) < Math.hypot(v[0] - cx, v[1] - cy) ? c : a; });
       const path = route(P[0], s => s.c === mid) || route(P[0], s => s.c === mid, true); if (path) lay(path); else fails++; continue;
     }
-    // первые два места — сквозная улица, остальные вливаются в уже проложенную
-    const [a, b] = P, rest = P.slice(2).sort(() => rng() - 0.5);
-    let path = route(a, s => s.c === b.c && ad(s.d, b.k) <= 1) || route(a, s => s.c === b.c, true); if (path) lay(path); else fails++;
-    for (const p of rest) { if (street.has(p.c)) continue;
-      path = route(p, (s, first) => !first && street.has(s.c) && okJoin(s.c, (s.d + 3) % 6)) || route(p, (s, first) => !first && street.has(s.c), true); if (path) lay(path); else fails++; }
+    // сквозная улица между первой парой мест, которую можно провести без острых поворотов; остальные вливаются в неё.
+    // Место, которое пока не влить плавно, ждёт, пока сеть подрастёт; острый поворот — только в крайнем случае.
+    const pairs = []; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) pairs.push([P[i], P[j]]);
+    pairs.sort(() => rng() - 0.5);
+    let path = null, used = null;
+    for (const [a, b] of pairs) { path = route(a, s => s.c === b.c && ad(s.d, b.k) <= 1); if (path) { used = [a, b]; break; } }
+    if (!path) { used = P.slice(0, 2); path = route(used[0], s => s.c === used[1].c, true); }
+    if (path) lay(path); else fails++;
+    let rest = P.filter(p => !used.includes(p)).sort(() => rng() - 0.5);
+    const join = (p, sharp) => route(p, (s, first) => !first && street.has(s.c) && (sharp || okJoin(s.c, (s.d + 3) % 6)), sharp);
+    for (let grew = true; grew && rest.length;) { grew = false;
+      rest = rest.filter(p => { if (street.has(p.c)) return false; const pt = join(p, false); if (pt) { lay(pt); grew = true; return false; } return true; }); }
+    for (const p of rest) { if (street.has(p.c)) continue; const pt = join(p, true); if (pt) lay(pt); else fails++; }
   }
   const center = toPx(0, 0);
   return { quarters, cells, links, fails, center };

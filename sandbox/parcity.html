@@ -23,10 +23,11 @@
   <svg id="svg"></svg>
   <div class="side">
     <div class="card"><pre id="info"></pre></div>
+    <div class="card"><b>Детали</b> (второе крыло — зеркальное)<div id="pieces"></div></div>
     <div class="card" style="color:#555">
-      Раскладка квартала — паркет из редактора: два блока по 35 гексов и два крыла по 15.<br><br>
+      Раскладка квартала — паркет из редактора: два одинаковых блока по 35 гексов и два крыла по 15.<br><br>
       <b>Договор квартала:</b> на каждом ребре 3 места выхода улицы (как слоты −1/0/1 в генераторе мира). Какие заняты — решает ребро (улицы города + доп. выходы по хэшу ребра), поэтому соседи всегда совпадают.<br><br>
-      <b>Внутри:</b> 3 места между блоками, по 2 между блоком и крылом. Модуль сам соединяет свои занятые места улицей (прямо и поворотами на 60°).<br><br>
+      <b>Блок:</b> 3 места по каждой длинной стороне, 2 по каждой короткой — на 3-м изломе сверху и 4-м снизу. Оба блока — одна деталь. Модуль сам соединяет свои занятые места улицей (прямо и поворотами на 60°).<br><br>
       <span style="color:#c62828">●</span> место на ребре квартала, <span style="color:#185FA5">●</span> внутреннее; пустой кружок — свободно.
     </div>
   </div>
@@ -34,7 +35,7 @@
 <script type="module">
 import { setSeed } from './src/core/random.js';
 import { town } from './src/town/town.js';
-import { buildParCity } from './src/town/parcity.js';
+import { buildParCity, pieces } from './src/town/parcity.js';
 import { R10, NB, tileCenter, edgeMid } from './src/town/tiles.js';
 const $ = id => document.getElementById(id), f = v => v.toFixed(2);
 const COL = { T: '#E9B97A', B: '#F2CF8C', L: '#B9D99A', R: '#C9B3E3' };
@@ -65,6 +66,23 @@ function draw() {
 }
 $('next').addEventListener('click', () => { $('seed').value = (+$('seed').value || 1) + 1; draw(); });
 for (const id of ['R', 'rot', 'extra', 'seed', 'slots']) $(id).addEventListener(id === 'extra' ? 'input' : 'change', draw);
+// ---- детали отдельно: клетки, контур, места (красные — на ребре квартала, синие — к соседнему модулю) ----
+function drawPieces() {
+  const PC = { T: COL.T, L: COL.L };
+  $('pieces').innerHTML = pieces().map(p => {
+    const set = new Set(p.cells.map(([q, r]) => q + ',' + r)), hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
+    let s = '', bd = '', dots = '', x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [q, r] of p.cells) { const v = hex(q, r); v.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+      s += `<polygon points="${v.map(a => f(a[0]) + ',' + f(a[1])).join(' ')}" fill="${PC[p.id]}" stroke="#0002" stroke-width="0.2"/>`;
+      for (let k = 0; k < 6; k++) if (!set.has((q + NB[k][0]) + ',' + (r + NB[k][1]))) bd += `M${f(v[k][0])},${f(v[k][1])}L${f(v[(k + 1) % 6][0])},${f(v[(k + 1) % 6][1])}`; }
+    for (const sl of p.slots) { const c = tileCenter(sl.q, sl.r), m = edgeMid(sl.q, sl.r, sl.k), col = sl.outer ? '#c62828' : '#185FA5', o = [2 * m[0] - c[0], 2 * m[1] - c[1]];
+      dots += `<path d="M${f(c[0])},${f(c[1])}L${f(o[0])},${f(o[1])}" stroke="${col}" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/><circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.6" fill="${col}" stroke="#fff" stroke-width="0.4"/>`; }
+    const pad = 6;
+    return `<div style="margin-top:6px">${p.name}: мест ${p.slots.length} (<span style="color:#c62828">${p.slots.filter(x => x.outer).length}</span> + <span style="color:#185FA5">${p.slots.filter(x => !x.outer).length}</span>)</div>`
+      + `<svg viewBox="${f(x0 - pad)} ${f(y0 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}" style="width:100%;max-height:220px;display:block">${s}<path d="${bd}" stroke="#2C2C2A" stroke-width="0.9" fill="none" stroke-linecap="round"/>${dots}</svg>`;
+  }).join('');
+}
+drawPieces();
 draw();
 </script>
 </body>
