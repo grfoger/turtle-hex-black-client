@@ -44,19 +44,22 @@ export function buildMosaic(Q, R, seed = 1) {
   const entries = [];
   for (let e = 0; e < 6; e++) { const st = edgeStreets(Q, R, e), k = KE[e];
     for (const s of [-1, 0, 1]) if (st[s]) { const p = portXY(Q, R, e, s, QR), [cq, cr] = childRound(p[0] / R10, p[1] / R10), c = at(cq, cr) || at(cq - NB[k][0], cr - NB[k][1]); if (c) entries.push({ c, k }); } }
-  const street = new Set(), links = [];   // links: [клетка, ребро] — отрезки улицы от центра гекса к середине ребра
+  const street = new Set(), links = [], pieces = new Map(); // pieces: куски улицы в гексе (номера рёбер)
+  const addLink = (c, k) => { links.push([c, k]); const kk = K(c.q, c.r); if (!pieces.has(kk)) pieces.set(kk, new Set()); pieces.get(kk).add(k); };
+  // влиться в улицу можно, если не получится острой «галочки»: к одиночному концу улицы — только прямо или под 120°
+  const okJoin = (c, arrive) => { const ps = pieces.get(K(c.q, c.r)); if (!ps || ps.size !== 1) return true; const e = [...ps][0], d = Math.min(Math.abs(e - arrive), 6 - Math.abs(e - arrive)); return d >= 2; };   // links: [клетка, ребро] — отрезки улицы от центра гекса к середине ребра
   const hub = at(10 * Q, 10 * R); street.add(hub);
   for (const en of entries) {
-    links.push([en.c, en.k]);
+    addLink(en.c, en.k);
     const start = { c: en.c, d: (en.k + 3) % 6 }, key = s => K(s.c.q, s.c.r) + '|' + s.d, dist = new Map([[key(start), 0]]), prev = new Map(), open = [start]; let goal = street.has(en.c) ? start : null;
     while (open.length && !goal) { let bi = 0; for (let i = 1; i < open.length; i++) if (dist.get(key(open[i])) < dist.get(key(open[bi]))) bi = i;
-      const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (street.has(cur.c) && cur !== start) { goal = cur; break; }
-      for (let d = 0; d < 6; d++) { const n = nbr(cur.c, d); if (!n) continue; const turn = Math.min(Math.abs(d - cur.d), 6 - Math.abs(d - cur.d)); if (turn === 3 || turn === 1) continue;
+      const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (street.has(cur.c) && cur !== start && okJoin(cur.c, (cur.d + 3) % 6)) { goal = cur; break; }
+      for (let d = 0; d < 6; d++) { const n = nbr(cur.c, d); if (!n) continue; const turn = Math.min(Math.abs(d - cur.d), 6 - Math.abs(d - cur.d)); if (turn >= 2) continue;   // острые повороты (на 120° и больше) запрещены
         // поворот на 120° дорог; пересечь границу модулей дёшево; цветок (место для особого объекта) улица обходит
-        const cost = cd + 1 + (turn === 2 ? 6 : 0) + (mods[n.mod].shape === 'flower' ? 6 : 0) + rng() * 0.3, nk = key({ c: n, d });
+        const cost = cd + 1 + (turn === 1 ? 4 : 0) + (mods[n.mod].shape === 'flower' ? 6 : 0) + rng() * 0.3, nk = key({ c: n, d });
         if (cost < (dist.has(nk) ? dist.get(nk) : Infinity)) { dist.set(nk, cost); prev.set(nk, cur); open.push({ c: n, d }); } } }
     street.add(en.c);
-    for (let s = goal; s && prev.has(key(s)); s = prev.get(key(s))) { const p = prev.get(key(s)); street.add(p.c); street.add(s.c); links.push([p.c, s.d], [s.c, (s.d + 3) % 6]); }
+    for (let s = goal; s && prev.has(key(s)); s = prev.get(key(s))) { const p = prev.get(key(s)); street.add(p.c); street.add(s.c); addLink(p.c, s.d); addLink(s.c, (s.d + 3) % 6); }
   }
   // ---- 2б) доступ: модуль без улицы внутри и рядом получает ответвление до ближайшей улицы ----
   const touches = m => m.cells.some(c => street.has(c) || NB.some((_, k) => { const n = nbr(c, k); return n && street.has(n); }));
@@ -66,11 +69,11 @@ export function buildMosaic(Q, R, seed = 1) {
     for (const c of m.cells) for (let d = 0; d < 6; d++) { const s = { c, d }; dist.set(key(s), 0); open.push(s); }
     let goal = null;
     while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (dist.get(key(open[i])) < dist.get(key(open[bi]))) bi = i;
-      const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (street.has(cur.c)) { goal = cur; break; }
-      for (let d = 0; d < 6; d++) { const n = nbr(cur.c, d); if (!n) continue; const turn = Math.min(Math.abs(d - cur.d), 6 - Math.abs(d - cur.d)); if (turn === 3 || turn === 1) continue;
-        const cost = cd + 1 + (turn === 2 ? 6 : 0) + (mods[n.mod].shape === 'flower' ? 6 : 0), nk = key({ c: n, d });
+      const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (street.has(cur.c) && okJoin(cur.c, (cur.d + 3) % 6)) { goal = cur; break; }
+      for (let d = 0; d < 6; d++) { const n = nbr(cur.c, d); if (!n) continue; const turn = Math.min(Math.abs(d - cur.d), 6 - Math.abs(d - cur.d)); if (turn >= 2) continue;   // острые повороты (на 120° и больше) запрещены
+        const cost = cd + 1 + (turn === 1 ? 4 : 0) + (mods[n.mod].shape === 'flower' ? 6 : 0), nk = key({ c: n, d });
         if (cost < (dist.has(nk) ? dist.get(nk) : Infinity)) { dist.set(nk, cost); prev.set(nk, cur); open.push({ c: n, d }); } } }
-    for (let s = goal; s && prev.has(key(s)); s = prev.get(key(s))) { const p = prev.get(key(s)); street.add(p.c); street.add(s.c); links.push([p.c, s.d], [s.c, (s.d + 3) % 6]); }
+    for (let s = goal; s && prev.has(key(s)); s = prev.get(key(s))) { const p = prev.get(key(s)); street.add(p.c); street.add(s.c); addLink(p.c, s.d); addLink(s.c, (s.d + 3) % 6); }
   }
   // ---- 3) договоры на единичных рёбрах границ модулей ----
   const code = new Map(); // 'q,r,k' → S/W/O (обе стороны ребра)

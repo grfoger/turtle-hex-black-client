@@ -1,7 +1,7 @@
 // Город как мозаика плиток-гексов 10 м внутри квартала (100 гексов, та же зубчатая граница, что у местности).
 // Договор на каждом ребре плитки: S — улица поперёк (через середину ребра), W — стена дома по ребру, O — открыто (двор, мостовая).
 // Совместимость: S только с S; W и O — друг с другом и сами с собой.
-// Шаги: улицы от выходов квартала прокладываются по плиткам (прямо, редкие повороты на 120°) → к улицам торцом
+// Шаги: улицы от выходов квартала прокладываются по плиткам (прямо, плавные повороты на 60°) → к улицам торцом
 // пристраиваются дома из 1–3 плиток (фасад 5,2 м, вглубь 10–30 м) → остальное — дворы.
 import { CHILD_OFFSETS, toPx, childRound } from '../core/hex.js';
 import { rngFrom, strHash } from '../core/random.js';
@@ -38,8 +38,8 @@ export function buildTiles(Q, R, seed = 1) {
     const start = { t: en.t, d: (en.k + 3) % 6 }, key = s => K(s.t.q, s.t.r) + '|' + s.d, dist = new Map([[key(start), 0]]), prev = new Map(), open = [start]; let goal = null;
     while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (dist.get(key(open[i])) < dist.get(key(open[bi]))) bi = i;
       const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (cur.t.kind === 'street' && cur !== start) { goal = cur; break; }
-      for (let d = 0; d < 6; d++) { const n = nbr(cur.t, d); if (!n) continue; const turn = Math.min(Math.abs(d - cur.d), 6 - Math.abs(d - cur.d)); if (turn === 3) continue;
-        const c = cd + 1 + (turn === 1 ? 9 : turn === 2 ? 1.5 : 0) + rng() * 0.3, nk = key({ t: n, d });
+      for (let d = 0; d < 6; d++) { const n = nbr(cur.t, d); if (!n) continue; const turn = Math.min(Math.abs(d - cur.d), 6 - Math.abs(d - cur.d)); if (turn >= 2) continue;   // острые повороты запрещены
+        const c = cd + 1 + (turn === 1 ? 2 : 0) + rng() * 0.3, nk = key({ t: n, d });
         if (c < (dist.has(nk) ? dist.get(nk) : Infinity)) { dist.set(nk, c); prev.set(nk, cur); open.push({ t: n, d }); } } }
     for (let s = goal; s && prev.has(key(s)); s = prev.get(key(s))) { const p = prev.get(key(s)); p.t.kind = 'street'; s.t.kind = 'street'; link(p.t, s.d); }
     en.t.kind = 'street';
