@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Участки вдоль улиц</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #f4f1ea; color: #222; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: 1px solid #ddd; }
+  main { display: flex; gap: 12px; padding: 12px; align-items: flex-start; }
+  #svg { flex: 1; min-width: 0; aspect-ratio: 1.1; max-height: calc(100vh - 80px); background: #e8e4da; border: 1px solid #bbb; display: block; cursor: grab; touch-action: none; }
+  .side { width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  .card h3 { margin: 0 0 6px; font-size: 13px; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Улицы → участки → дома</b>
+  <label>Стиль <select id="style"></select></label>
+  <label>Сид <input id="seed" type="number" value="1" style="width:56px"></label>
+  <label>Квартал q <input id="q" type="number" value="2" style="width:46px"> r <input id="r" type="number" value="-1" style="width:46px"></label>
+  <button id="next">другой квартал</button>
+  <label><input id="showLots" type="checkbox" checked> участки</label>
+  <label><input id="bounds" type="checkbox" checked> границы участков</label>
+</header>
+<main>
+  <svg id="svg"></svg>
+  <div class="side">
+    <div class="card"><h3>Стиль</h3><pre id="styleInfo"></pre></div>
+    <div class="card"><h3>Сводка</h3><pre id="info"></pre></div>
+    <div class="card" style="color:#555">Каждая клетка 1 м относится к ближайшей стороне ближайшей улицы — так квартал сам делится на полосы «за фасадом». Полоса режется на участки подряд вдоль улицы по каталогу ширин стиля, на участке встают дом и дворовые постройки по правилам стиля. Колесо — масштаб, перетаскивание — сдвиг.</div>
+  </div>
+</main>
+<script type="module" src="src/town/lots-view.js"></script>
+</body>
+</html>

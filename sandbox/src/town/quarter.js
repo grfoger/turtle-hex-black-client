@@ -112,7 +112,8 @@ function pullExit(E, k, net, insideQ, maxLen) {
 }
 
 // ---- план квартала ----
-export function buildQuarterPlan(Q, R) {
+// opts: schemes — какие схемы улиц разрешены (по умолчанию — по району), alleys — сколько переулков (по умолчанию — по району)
+export function buildQuarterPlan(Q, R, opts = {}) {
   const dist = districtOf(Q, R); if (!dist) return null;
   const D = VDIST[dist], rng = rngFrom(NS, Q, R), C = toPx(Q, R, QR);
   const ri = (a, b) => a + Math.floor(rng() * (b - a + 1));
@@ -128,7 +129,7 @@ export function buildQuarterPlan(Q, R) {
   // у каждой схемы берём её лучший поворот; затем случайно выбираем среди схем, которые не сильно хуже самой удобной
   // (иначе всегда побеждает схема с самым большим числом улиц — к ней ближе всего тянуть)
   const per = [];
-  for (const id of SCHEMES_OF[dist]) { let b = null;
+  for (const id of opts.schemes || SCHEMES_OF[dist]) { let b = null;
     for (let rot = 0; rot < 6; rot++) for (const mir of [0, 1]) {
       const pl = placeScheme(SCHEME[id], rot, mir, C), net = pl.segs.map(([A, B]) => ({ A, B }));
       let cost = 0; for (const x of exits) { const p = pullExit(x.p, x.k, net, insideQ, 0.9 * QR); cost += p ? p.cost : 200; }
@@ -151,7 +152,7 @@ export function buildQuarterPlan(Q, R) {
   if (plaza) obstacles.push(plaza);
 
   // 3) переулки: от точки на улице перпендикулярно, до края квартала
-  for (let a = 0; a < D.alleys && streets.length; a++) {
+  for (let a = 0; a < (opts.alleys ?? D.alleys) && streets.length; a++) {
     const base = streets[Math.floor(rng() * streets.length)]; if (base.len < 12) continue;
     const f = frame(base.k, base.A), u = Math.floor((0.3 + 0.5 * rng()) * base.len / f.du), A = f.P(u, 0), side = rng() < 0.5 ? 1 : -1;
     const dir = [f.ev[0] * side, f.ev[1] * side]; let len = base.w / 2;
