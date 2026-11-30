@@ -14,7 +14,10 @@
   <b>Город из кварталов-паркетов (опыт)</b>
   <label>Радиус <input id="R" type="number" value="2" min="1" max="4" style="width:42px"></label>
   <label>Повороты <select id="rot"><option value="none">без поворотов</option><option value="120" selected>120° и зеркало</option><option value="60">любые 60°</option></select></label>
-  <label>Доп. выходы <input id="extra" type="range" min="0" max="1" step="0.05" value="0.3"> <span id="extraV">0.3</span></label>
+  <label>Договор <select id="contract"><option value="edge">места выбирает ребро</option><option value="all" selected>все места — улицы</option></select></label>
+  <label id="extraL">Доп. выходы <input id="extra" type="range" min="0" max="1" step="0.05" value="0.3"> <span id="extraV">0.3</span></label>
+  <label>Река <select id="river"><option value="none">нет</option><option value="center">прямо (через блоки)</option><option value="meander" selected>петляет (блоки и крылья)</option></select></label>
+  <label id="thruL">Насквозь <input id="thru" type="range" min="0" max="1" step="0.05" value="0.4"> <span id="thruV">0.4</span></label>
   <label>Сид <input id="seed" type="number" value="1" style="width:56px"></label>
   <button id="next">другой вариант</button>
   <label><input id="slots" type="checkbox" checked> места выходов</label>
@@ -28,7 +31,8 @@
       Раскладка квартала — паркет из редактора: два одинаковых блока по 35 гексов и два крыла по 15.<br><br>
       <b>Договор квартала:</b> на каждом ребре 3 места выхода улицы (как слоты −1/0/1 в генераторе мира). Какие заняты — решает ребро (улицы города + доп. выходы по хэшу ребра), поэтому соседи всегда совпадают.<br><br>
       <b>Блок:</b> 3 места по каждой длинной стороне, 2 по каждой короткой — на 3-м изломе сверху и 4-м снизу. Оба блока — одна деталь. Модуль сам соединяет свои занятые места улицей (прямо и поворотами на 60°).<br><br>
-      <span style="color:#c62828">●</span> место на ребре квартала, <span style="color:#185FA5">●</span> внутреннее; пустой кружок — свободно.
+      <span style="color:#c62828">●</span> место на ребре квартала, <span style="color:#185FA5">●</span> внутреннее; пустой кружок — свободно; с чёрной обводкой — «хребет»: деталь обязана соединить эти места насквозь.<br><br>
+      <b>Все места — улицы:</b> каждое место гарантированно улица (или проход); деталь сама решает — вести насквозь или сделать тупик у себя. Хребет держит связность города.
     </div>
   </div>
 </main>
@@ -41,7 +45,8 @@ const $ = id => document.getElementById(id), f = v => v.toFixed(2);
 const COL = { T: '#E9B97A', B: '#F2CF8C', L: '#B9D99A', R: '#C9B3E3' };
 function draw() {
   const R = Math.max(1, Math.min(4, +$('R').value || 2)); setSeed(1); town.R = R; $('extraV').textContent = $('extra').value;
-  const X = buildParCity({ R, seed: +$('seed').value || 1, rotMode: $('rot').value, extra: +$('extra').value });
+  const ALL = $('contract').value === 'all'; $('extraL').style.display = ALL ? 'none' : ''; $('thruL').style.display = ALL ? '' : 'none'; $('thruV').textContent = $('thru').value;
+  const X = buildParCity({ R, seed: +$('seed').value || 1, rotMode: $('rot').value, extra: +$('extra').value, contract: $('contract').value, thru: +$('thru').value, river: $('river').value });
   const hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
   let s = '', mb = '', qb = '', st = '', dots = '', lbl = '', x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const c of X.cells.values()) { const v = hex(c.q, c.r);
@@ -51,32 +56,38 @@ function draw() {
       // ребро гекса k (нормаль 60k+30°) лежит между вершинами k и k+1
       const seg = `M${f(v[k][0])},${f(v[k][1])}L${f(v[(k + 1) % 6][0])},${f(v[(k + 1) % 6][1])}`;
       if (!n || n.qt !== c.qt) qb += seg; else if (n.mod !== c.mod) mb += seg; } }
-  for (const [c, k] of X.links) { const a = tileCenter(c.q, c.r), b = edgeMid(c.q, c.r, k); st += `M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`; }
+  let rv = '', br = '';
+  for (const [c, k] of X.riverLinks) { const a = tileCenter(c.q, c.r), b = edgeMid(c.q, c.r, k); rv += `M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`; }
+  for (const [c, k] of X.links) { const a = tileCenter(c.q, c.r), b = edgeMid(c.q, c.r, k), seg = `M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`; st += seg; if (c.river) br += seg; }
   if ($('slots').checked) for (const qt of X.quarters) {
     for (const p of [...qt.ports, ...qt.slots]) { const m = edgeMid(p.c.q, p.c.r, p.k), col = p.outer ? '#c62828' : '#185FA5';
-      dots += p.on ? `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.3" fill="${col}" stroke="#fff" stroke-width="0.3"/>` : `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.1" fill="#fff" stroke="${col}" stroke-width="0.4"/>`; }
+      dots += p.river ? `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.6" fill="#2f6fa8" stroke="#fff" stroke-width="0.4"/>` : p.spine ? `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.6" fill="${col}" stroke="#111" stroke-width="0.6"/>` : p.on ? `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.3" fill="${col}" stroke="#fff" stroke-width="0.3"/>` : `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.1" fill="#fff" stroke="${col}" stroke-width="0.4"/>`; }
     const [cx, cy] = tileCenter(10 * qt.Q, 10 * qt.R); lbl += `<text x="${f(cx)}" y="${f(cy + 1.5)}" font-size="4.5" text-anchor="middle" fill="#0007">${qt.rk * 60}°${qt.m ? ' ⇋' : ''}</text>`; }
   const pad = 6; $('svg').setAttribute('viewBox', `${f(x0 - pad)} ${f(y0 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}`);
   $('svg').innerHTML = s + `<path d="${mb}" stroke="#5a4a32" stroke-width="0.5" fill="none" stroke-linecap="round"/>`
+    + `<path d="${rv}" stroke="#3d7fb8" stroke-width="8.5" stroke-linecap="round" fill="none"/><path d="${rv}" stroke="#7fb3dd" stroke-width="7" stroke-linecap="round" fill="none"/>`
     + `<path d="${st}" stroke="#8f8573" stroke-width="4.4" stroke-linecap="round" fill="none"/><path d="${st}" stroke="#ece3cf" stroke-width="3.4" stroke-linecap="round" fill="none"/>`
+    + `<path d="${br}" stroke="#5b3a1e" stroke-width="5" fill="none"/><path d="${br}" stroke="#b98c5a" stroke-width="3.8" fill="none"/>`
     + `<path d="${qb}" stroke="#2C2C2A" stroke-width="1.1" fill="none" stroke-linecap="round"/>` + dots + lbl;
   const on = X.quarters.reduce((a, q) => a + q.ports.filter(p => p.on).length, 0), all = X.quarters.reduce((a, q) => a + q.ports.length, 0);
   const inOn = X.quarters.reduce((a, q) => a + q.slots.filter(p => p.on).length, 0), inAll = X.quarters.reduce((a, q) => a + q.slots.length, 0);
-  $('info').textContent = `кварталов ${X.quarters.length}\nмест на рёбрах кварталов: занято ${on} из ${all}\nвнутренних мест: занято ${inOn} из ${inAll}\nкварталов с передачей зубцов (60°): ${X.quarters.filter(q => q.fixed).length}\nне удалось проложить: ${X.fails}`;
+  const sc = new Set(X.links.map(([c]) => c.q + ',' + c.r)).size;
+  $('info').textContent = `кварталов ${X.quarters.length}\nклеток с улицей ${Math.round(100 * sc / X.cells.size)}%${ALL ? '\nтупиков у мест: ' + X.stubs : ''}${X.bridges ? '\nмостов: ' + X.bridges : ''}\nмест на рёбрах кварталов: занято ${on} из ${all}\nвнутренних мест: занято ${inOn} из ${inAll}\nкварталов с передачей зубцов (60°): ${X.quarters.filter(q => q.fixed).length}\nне удалось проложить: ${X.fails}`;
 }
 $('next').addEventListener('click', () => { $('seed').value = (+$('seed').value || 1) + 1; draw(); });
-for (const id of ['R', 'rot', 'extra', 'seed', 'slots']) $(id).addEventListener(id === 'extra' ? 'input' : 'change', draw);
+for (const id of ['R', 'rot', 'extra', 'thru', 'contract', 'river', 'seed', 'slots']) $(id).addEventListener(id === 'extra' || id === 'thru' ? 'input' : 'change', draw);
 // ---- детали отдельно: клетки, контур, места (красные — на ребре квартала, синие — к соседнему модулю) ----
 function drawPieces() {
-  const PC = { T: COL.T, L: COL.L };
+  const PC = { T: COL.T, TR: COL.T, L: COL.L, LR: COL.L };
   $('pieces').innerHTML = pieces().map(p => {
     const set = new Set(p.cells.map(([q, r]) => q + ',' + r)), hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
     let s = '', bd = '', dots = '', x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [q, r] of p.cells) { const v = hex(q, r); v.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
       s += `<polygon points="${v.map(a => f(a[0]) + ',' + f(a[1])).join(' ')}" fill="${PC[p.id]}" stroke="#0002" stroke-width="0.2"/>`;
       for (let k = 0; k < 6; k++) if (!set.has((q + NB[k][0]) + ',' + (r + NB[k][1]))) bd += `M${f(v[k][0])},${f(v[k][1])}L${f(v[(k + 1) % 6][0])},${f(v[(k + 1) % 6][1])}`; }
-    for (const sl of p.slots) { const c = tileCenter(sl.q, sl.r), m = edgeMid(sl.q, sl.r, sl.k), col = sl.outer ? '#c62828' : '#185FA5', o = [2 * m[0] - c[0], 2 * m[1] - c[1]];
-      dots += `<path d="M${f(c[0])},${f(c[1])}L${f(o[0])},${f(o[1])}" stroke="${col}" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/><circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.6" fill="${col}" stroke="#fff" stroke-width="0.4"/>`; }
+    if (p.river.length) s += `<path d="${p.river.map(([q, r, k]) => { const a = tileCenter(q, r), b = edgeMid(q, r, k); return `M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`; }).join('')}" stroke="#7fb3dd" stroke-width="7" stroke-linecap="round" fill="none"/>`;
+    for (const sl of p.slots) { const c = tileCenter(sl.q, sl.r), m = edgeMid(sl.q, sl.r, sl.k), col = sl.river ? '#2f6fa8' : sl.outer ? '#c62828' : '#185FA5', o = [2 * m[0] - c[0], 2 * m[1] - c[1]];
+      dots += `<path d="M${f(c[0])},${f(c[1])}L${f(o[0])},${f(o[1])}" stroke="${col}" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/><circle cx="${f(m[0])}" cy="${f(m[1])}" r="${sl.spine ? 2 : 1.6}" fill="${col}" stroke="${sl.spine ? '#111' : '#fff'}" stroke-width="${sl.spine ? 0.8 : 0.4}"/>`; }
     const pad = 6;
     return `<div style="margin-top:6px">${p.name}: мест ${p.slots.length} (<span style="color:#c62828">${p.slots.filter(x => x.outer).length}</span> + <span style="color:#185FA5">${p.slots.filter(x => !x.outer).length}</span>)</div>`
       + `<svg viewBox="${f(x0 - pad)} ${f(y0 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}" style="width:100%;max-height:220px;display:block">${s}<path d="${bd}" stroke="#2C2C2A" stroke-width="0.9" fill="none" stroke-linecap="round"/>${dots}</svg>`;
