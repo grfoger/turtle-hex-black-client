@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Город из кварталов-паркетов</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #f4f1ea; color: #222; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: 1px solid #ddd; }
+  main { display: flex; gap: 12px; padding: 12px; align-items: flex-start; }
+  #svg { flex: 1; min-width: 0; height: calc(100vh - 80px); background: #fff; border: 1px solid #bbb; display: block; }
+  .side { width: 270px; } .card { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 12px; }
+</style></head>
+<body>
+<header>
+  <b>Город из кварталов-паркетов (опыт)</b>
+  <label>Радиус <input id="R" type="number" value="2" min="1" max="4" style="width:42px"></label>
+  <label>Повороты <select id="rot"><option value="none">без поворотов</option><option value="120" selected>120° и зеркало</option><option value="60">любые 60°</option></select></label>
+  <label>Доп. выходы <input id="extra" type="range" min="0" max="1" step="0.05" value="0.3"> <span id="extraV">0.3</span></label>
+  <label>Сид <input id="seed" type="number" value="1" style="width:56px"></label>
+  <button id="next">другой вариант</button>
+  <label><input id="slots" type="checkbox" checked> места выходов</label>
+</header>
+<main>
+  <svg id="svg"></svg>
+  <div class="side">
+    <div class="card"><pre id="info"></pre></div>
+    <div class="card" style="color:#555">
+      Раскладка квартала — паркет из редактора: два блока по 35 гексов и два крыла по 15.<br><br>
+      <b>Договор квартала:</b> на каждом ребре 3 места выхода улицы (как слоты −1/0/1 в генераторе мира). Какие заняты — решает ребро (улицы города + доп. выходы по хэшу ребра), поэтому соседи всегда совпадают.<br><br>
+      <b>Внутри:</b> 3 места между блоками, по 2 между блоком и крылом. Модуль сам соединяет свои занятые места улицей (прямо и поворотами на 60°).<br><br>
+      <span style="color:#c62828">●</span> место на ребре квартала, <span style="color:#185FA5">●</span> внутреннее; пустой кружок — свободно.
+    </div>
+  </div>
+</main>
+<script type="module">
+import { setSeed } from './src/core/random.js';
+import { town } from './src/town/town.js';
+import { buildParCity } from './src/town/parcity.js';
+import { R10, NB, tileCenter, edgeMid } from './src/town/tiles.js';
+const $ = id => document.getElementById(id), f = v => v.toFixed(2);
+const COL = { T: '#E9B97A', B: '#F2CF8C', L: '#B9D99A', R: '#C9B3E3' };
+function draw() {
+  const R = Math.max(1, Math.min(4, +$('R').value || 2)); setSeed(1); town.R = R; $('extraV').textContent = $('extra').value;
+  const X = buildParCity({ R, seed: +$('seed').value || 1, rotMode: $('rot').value, extra: +$('extra').value });
+  const hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
+  let s = '', mb = '', qb = '', st = '', dots = '', lbl = '', x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const c of X.cells.values()) { const v = hex(c.q, c.r);
+    for (const p of v) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    s += `<polygon points="${v.map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="${COL[c.mod]}" stroke="#0001" stroke-width="0.15"/>`;
+    for (let k = 0; k < 6; k++) { const n = X.cells.get((c.q + NB[k][0]) + ',' + (c.r + NB[k][1]));
+      // ребро гекса k (нормаль 60k+30°) лежит между вершинами k и k+1
+      const seg = `M${f(v[k][0])},${f(v[k][1])}L${f(v[(k + 1) % 6][0])},${f(v[(k + 1) % 6][1])}`;
+      if (!n || n.qt !== c.qt) qb += seg; else if (n.mod !== c.mod) mb += seg; } }
+  for (const [c, k] of X.links) { const a = tileCenter(c.q, c.r), b = edgeMid(c.q, c.r, k); st += `M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}`; }
+  if ($('slots').checked) for (const qt of X.quarters) {
+    for (const p of [...qt.ports, ...qt.slots]) { const m = edgeMid(p.c.q, p.c.r, p.k), col = p.outer ? '#c62828' : '#185FA5';
+      dots += p.on ? `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.3" fill="${col}" stroke="#fff" stroke-width="0.3"/>` : `<circle cx="${f(m[0])}" cy="${f(m[1])}" r="1.1" fill="#fff" stroke="${col}" stroke-width="0.4"/>`; }
+    const [cx, cy] = tileCenter(10 * qt.Q, 10 * qt.R); lbl += `<text x="${f(cx)}" y="${f(cy + 1.5)}" font-size="4.5" text-anchor="middle" fill="#0007">${qt.rk * 60}°${qt.m ? ' ⇋' : ''}</text>`; }
+  const pad = 6; $('svg').setAttribute('viewBox', `${f(x0 - pad)} ${f(y0 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}`);
+  $('svg').innerHTML = s + `<path d="${mb}" stroke="#5a4a32" stroke-width="0.5" fill="none" stroke-linecap="round"/>`
+    + `<path d="${st}" stroke="#8f8573" stroke-width="4.4" stroke-linecap="round" fill="none"/><path d="${st}" stroke="#ece3cf" stroke-width="3.4" stroke-linecap="round" fill="none"/>`
+    + `<path d="${qb}" stroke="#2C2C2A" stroke-width="1.1" fill="none" stroke-linecap="round"/>` + dots + lbl;
+  const on = X.quarters.reduce((a, q) => a + q.ports.filter(p => p.on).length, 0), all = X.quarters.reduce((a, q) => a + q.ports.length, 0);
+  const inOn = X.quarters.reduce((a, q) => a + q.slots.filter(p => p.on).length, 0), inAll = X.quarters.reduce((a, q) => a + q.slots.length, 0);
+  $('info').textContent = `кварталов ${X.quarters.length}\nмест на рёбрах кварталов: занято ${on} из ${all}\nвнутренних мест: занято ${inOn} из ${inAll}\nкварталов с передачей зубцов (60°): ${X.quarters.filter(q => q.fixed).length}\nне удалось проложить: ${X.fails}`;
+}
+$('next').addEventListener('click', () => { $('seed').value = (+$('seed').value || 1) + 1; draw(); });
+for (const id of ['R', 'rot', 'extra', 'seed', 'slots']) $(id).addEventListener(id === 'extra' ? 'input' : 'change', draw);
+draw();
+</script>
+</body>
+</html>
