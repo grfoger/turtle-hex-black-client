@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Квартал из модулей по портам</title>
+<style>body{font:14px system-ui,sans-serif;margin:0;background:#f4f1ea}header{padding:8px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid #ddd}main{display:flex;gap:12px;padding:12px;align-items:flex-start}#svg{flex:1;min-width:0;aspect-ratio:1.1;max-height:calc(100vh - 80px);background:#fff;border:1px solid #bbb}.card{width:250px;background:#fff;border:1px solid #ddd;border-radius:6px;padding:8px 10px;font-size:13px}pre{margin:0;white-space:pre-wrap;font-size:12px}</style></head>
+<body>
+<header><b>Квартал из модулей по портам (опыт)</b>
+<label>q <input id="q" type="number" value="2" style="width:46px"> r <input id="r" type="number" value="-1" style="width:46px"></label>
+<label>Сид <input id="seed" type="number" value="1" style="width:56px"></label><button id="next">другой вариант</button></header>
+<main><svg id="svg"></svg><div class="card"><pre id="info"></pre><p style="color:#555">Красные точки — порты (среднее ребро стороны модуля). Серые полосы — включённые улицы: от порта к середине модуля. Синие кружки — порты, где соседи совпали и улица возможна. Модуль с красной рамкой — недопустимое сочетание выходов.</p></div></main>
+<script type="module">
+import { setSeed } from './src/core/random.js';
+import { town } from './src/town/town.js';
+import { SHAPES } from './src/town/mosaic.js';
+import { buildModLayout } from './src/town/modlayout.js';
+import { R10, NB, tileCenter } from './src/town/tiles.js';
+const $ = id => document.getElementById(id), f = v => v.toFixed(2), COL = Object.fromEntries(SHAPES.map(s => [s.id, s.color]));
+function draw() {
+  setSeed(1); town.R = 4; const X = buildModLayout(+$('q').value, +$('r').value, +$('seed').value || 1), C = X.center;
+  const hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
+  let s = '', bd = '', st = '', dots = '', badB = '';
+  const ok = X.mods.map((m, i) => { const P = X.P[i], adj = P.some(a => P.some(b => Math.min(Math.abs(a - b), 6 - Math.abs(a - b)) === 1));
+    return m.kind === 'filler' ? (P.length === 0 || (P.length === 2 && Math.abs(P[0] - P[1]) === 3)) : m.kind === 'flower' ? (P.length <= 2 && !adj) : (P.length >= 1 && P.length <= 3 && !adj); });
+  for (const c of X.cells.values()) { const m = X.mods[c.mod]; s += `<polygon points="${hex(c.q, c.r).map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="${COL[m.shape]}" stroke="#0002" stroke-width="0.1"/>`;
+    const v = hex(c.q, c.r); for (let k = 0; k < 6; k++) { const n = X.cells.get((c.q + NB[k][0]) + ',' + (c.r + NB[k][1])); if (!n || n.mod !== c.mod) { const seg = `M${f(v[k][0])},${f(v[k][1])}L${f(v[(k + 1) % 6][0])},${f(v[(k + 1) % 6][1])}`; bd += seg; if (!ok[c.mod]) badB += seg; } } }
+  X.mods.forEach((m, i) => { const pts = m.cells.map(c => tileCenter(c.q, c.r)), cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    for (const d of X.P[i]) { const p = m.ports[d].p; st += `M${f(p[0])},${f(p[1])}L${f(cx)},${f(cy)}`; }
+    for (const pt of Object.values(m.ports)) dots += `<circle cx="${f(pt.p[0])}" cy="${f(pt.p[1])}" r="0.8" fill="#E24B4A"/>`; });
+  X.links.forEach(l => dots += `<circle cx="${f(l.p[0])}" cy="${f(l.p[1])}" r="1.6" fill="none" stroke="#185FA5" stroke-width="0.4"/>`);
+  $('svg').setAttribute('viewBox', `${f(C[0] - 60)} ${f(C[1] - 56)} 120 112`);
+  $('svg').innerHTML = s + `<path d="${st}" stroke="#8f8573" stroke-width="3.5" stroke-linecap="round" fill="none"/><path d="${st}" stroke="#cfc3ab" stroke-width="2.6" stroke-linecap="round" fill="none"/><path d="${bd}" stroke="#2C2C2A" stroke-width="0.6" fill="none"/><path d="${badB}" stroke="#E24B4A" stroke-width="1.2" fill="none"/>` + dots;
+  $('info').textContent = `модулей ${X.mods.length}\nвозможных связей (порты совпали) ${X.links.length}\nвключено ${X.on.filter(Boolean).length}\nнарушений правил ${X.bad}\nотдельных сетей улиц ${X.comps}`;
+}
+$('next').addEventListener('click', () => { $('seed').value = (+$('seed').value || 1) + 1; draw(); });
+for (const id of ['q', 'r', 'seed']) $(id).addEventListener('change', draw);
+draw();
+</script></body></html>
