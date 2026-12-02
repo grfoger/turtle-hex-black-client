@@ -8,11 +8,11 @@
 <label>Сид <input id="seed" type="number" value="1" style="width:56px"></label><button id="next">другой вариант</button></header>
 <main><svg id="svg"></svg><div class="card"><pre id="info"></pre><p style="color:#555">Красные точки — порты (среднее ребро стороны модуля). Серые полосы — включённые улицы: от порта к середине модуля. Синие кружки — порты, где соседи совпали и улица возможна. Модуль с красной рамкой — недопустимое сочетание выходов.</p></div></main>
 <script type="module">
-import { setSeed } from './src/core/random.js';
-import { town } from './src/town/town.js';
-import { SHAPES } from './src/town/mosaic.js';
-import { buildModLayout } from './src/town/modlayout.js';
-import { R10, NB, tileCenter } from './src/town/tiles.js';
+import { setSeed } from '../src/core/random.js';
+import { town } from '../src/town/town.js';
+import { SHAPES } from '../src/town/mosaic.js';
+import { buildModLayout } from '../src/town/modlayout.js';
+import { R10, NB, tileCenter } from '../src/town/tiles.js';
 const $ = id => document.getElementById(id), f = v => v.toFixed(2), COL = Object.fromEntries(SHAPES.map(s => [s.id, s.color]));
 function draw() {
   setSeed(1); town.R = 4; const X = buildModLayout(+$('q').value, +$('r').value, +$('seed').value || 1), C = X.center;
