@@ -7,10 +7,11 @@ import { strHash } from './core/random.js';
 import { terrainRules as T } from './features/terrain.js';
 import { riverRules as RV } from './features/rivers.js';
 import { roadRules as RD } from './features/roads.js';
+import { townRules as TN } from './features/towns.js';
 
 export const RULES = [
   T.base, T.neighbors, T.detachedWater, RV.top, RD.top,
   T.blend, T.inclusions, T.quota, RV.refine, RD.refine, RV.springs, RD.paths,
-  T.continue, T.enclosedWater, T.lakeShore,
+  T.continue, T.enclosedWater, T.lakeShore, TN.footprint,
 ];
 RULES.forEach(r => { r.enabled = true; r.ns = r.ns || r.id; r.h = strHash(r.id); r.values = Object.fromEntries(r.params.map(p => [p.key, p.value])); });

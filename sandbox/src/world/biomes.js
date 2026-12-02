@@ -27,6 +27,8 @@ const LIST = [
   { id: 'shore', name: 'Берег', color: '#f3ead0', inclusions: ['meadow'], travelCost: 1, wetness: 0.3, hamletRate: 0.5,
     icon: { d: 'M-0.3,0.1 h0.01 M0,-0.1 h0.01 M0.25,0.15 h0.01 M-0.1,0.3 h0.01', stroke: '#b9ab86', width: 0.12 } },
   { id: 'road', name: 'Дорога', color: '#8d7b68', inclusions: [] },
+  { id: 'town', name: 'Город', color: '#c9b59a', inclusions: [], travelCost: 0.5, towns: false,
+    icon: { d: 'M-0.3,0.3 V-0.05 L0,-0.32 L0.3,-0.05 V0.3 Z M-0.08,0.3 V0.08 H0.08 V0.3', stroke: '#5a4632' } },
 ];
 // B.forest → индекс биома
 export const B = Object.fromEntries(LIST.map((b, i) => [b.id, i]));

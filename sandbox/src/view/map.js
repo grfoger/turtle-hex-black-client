@@ -3,7 +3,8 @@
 import { SQ3, toPx, childRound, hexDist, hexPts } from '../core/hex.js';
 import { TOP, SIZE, world } from '../world/config.js';
 import { wrap } from '../world/topology.js';
-import { BIOMES, WATER } from '../world/biomes.js';
+import { BIOMES, WATER, B } from '../world/biomes.js';
+import { ensureTownArt, townQuarterSvg } from './towns.js';
 import { getCell, getBatch, getTopCells, getTopStats } from '../gen/engine.js';
 import { EDITS, applyEdits, editRoad } from '../gen/edits.js';
 import { countViolations } from '../checks/seams.js';
@@ -53,8 +54,13 @@ function draw() {
   svg.setAttribute('viewBox', `${-view.w / 2} ${-h / 2} ${view.w} ${h}`);
   const { cells, parents, batches } = visibleCells(); shown = cells;
   let s = cells.map((c, i) => `<polygon points="${hexPts(c.x - ox, c.y - oy, 1)}" fill="${BIOMES[c.b].color}" stroke="#0002" stroke-width="${(view.w / 700).toFixed(3)}" data-k="${i}"/>`).join('');
-  if (view.w <= 45) s += iconsSvg(cells, ox, oy);
-  s += linearSvg(cells, ox, oy, view.L) + selRing(view.L, ox, oy);
+  // городские кварталы на уровне 10 м — рисунки деталей поверх клеток; под ними значки и линии не рисуем
+  const townQ = view.L === 1 ? parents.filter(([Q, R]) => { const p = getCell(2, Q, R); return p && p.b === B.town; }) : [];
+  const artReady = townQ.length > 0 && ensureTownArt(render), inTownArt = c => artReady && c.b === B.town;
+  if (artReady) s += townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy)).join('');
+  const plain = cells.filter(c => !inTownArt(c));
+  if (view.w <= 45) s += iconsSvg(plain, ox, oy);
+  s += linearSvg(plain, ox, oy, view.L) + selRing(view.L, ox, oy);
   s += parents.map(([, , px, py]) => `<polygon points="${hexPts(px - ox, py - oy, 10)}" fill="none" stroke="#222" stroke-width="${(view.w / 400).toFixed(3)}" stroke-dasharray="${view.w / 120} ${view.w / 200}" pointer-events="none"/>`).join('');
   svg.innerHTML = s;
   // сведения об уровне: гекс уровня выше под центром окна
