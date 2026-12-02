@@ -1,10 +1,10 @@
 // Карта: окно, которое двигается и масштабируется, клик по гексу (провал вниз или правка дороги), наведение.
 // view.L — уровень показываемых клеток; (cx, cy) — центр окна в координатах этого уровня (размер гекса = 1); w — ширина окна.
-import { SQ3, toPx, childRound, hexDist, hexPts } from '../core/hex.js';
+import { SQ3, toPx, childRound, hexDist, hexPts, parentOf } from '../core/hex.js';
 import { TOP, SIZE, world } from '../world/config.js';
 import { wrap } from '../world/topology.js';
 import { BIOMES, WATER, B } from '../world/biomes.js';
-import { ensureTownArt, townQuarterSvg } from './towns.js';
+import { ensureTownArt, ensureTownVector, townQuarterSvg } from './towns.js';
 import { getCell, getBatch, getTopCells, getTopStats } from '../gen/engine.js';
 import { EDITS, applyEdits, editRoad } from '../gen/edits.js';
 import { countViolations } from '../checks/seams.js';
@@ -44,6 +44,15 @@ function visibleCells() {
   return { cells, parents, batches };
 }
 
+// видимые городские кварталы 100 м: [Q, R, x, y] — центр в единицах показанного уровня (только уровни 10 м и 1 м)
+function townQuarters(parents) {
+  if (view.L > 1) return [];
+  const seen = new Map();
+  for (const [Q1, R1] of parents) { const [Q, R] = view.L === 1 ? [Q1, R1] : parentOf(Q1, R1), k = Q + ',' + R; if (seen.has(k)) continue;
+    const p = getCell(2, Q, R); seen.set(k, p && p.b === B.town ? [Q, R, ...toPx(Q, R, Math.pow(10, 2 - view.L))] : null); }
+  return [...seen.values()].filter(Boolean);
+}
+
 let pending = false;
 export function render() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
 function draw() {
@@ -53,12 +62,17 @@ function draw() {
   const ox = view.cx, oy = view.cy;
   svg.setAttribute('viewBox', `${-view.w / 2} ${-h / 2} ${view.w} ${h}`);
   const { cells, parents, batches } = visibleCells(); shown = cells;
-  let s = cells.map((c, i) => `<polygon points="${hexPts(c.x - ox, c.y - oy, 1)}" fill="${BIOMES[c.b].color}" stroke="#0002" stroke-width="${(view.w / 700).toFixed(3)}" data-k="${i}"/>`).join('');
-  // городские кварталы на уровне 10 м — рисунки деталей поверх клеток; под ними значки и линии не рисуем
-  const townQ = view.L === 1 ? parents.filter(([Q, R]) => { const p = getCell(2, Q, R); return p && p.b === B.town; }) : [];
-  const artReady = townQ.length > 0 && ensureTownArt(render), inTownArt = c => artReady && c.b === B.town;
-  if (artReady) s += townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy)).join('');
-  const plain = cells.filter(c => !inTownArt(c));
+  // городские кварталы (100 м) на уровнях 10 м и 1 м — рисунки деталей; под ними значки и линии не рисуем
+  const townQ = townQuarters(parents);
+  const artReady = townQ.length > 0 && (view.L === 0 ? ensureTownVector(render) : ensureTownArt(render));
+  const inTown = c => { if (!artReady) return false; if (view.L === 1) return c.b === B.town; const [Q, R] = parentOf(...parentOf(c.q, c.r)); return townQ.some(t => t[0] === Q && t[1] === R); };
+  const unit = Math.pow(10, view.L) / SQ3;                               // метров в единице уровня (размер гекса = 1)
+  let s = '';
+  if (view.L === 0 && artReady) s += townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy, unit, true)).join('');
+  // на 1 м клетки города прозрачные поверх рисунка — видна только тактическая сетка, клик по клетке работает
+  s += cells.map((c, i) => `<polygon points="${hexPts(c.x - ox, c.y - oy, 1)}" fill="${BIOMES[c.b].color}"${view.L === 0 && inTown(c) ? ' fill-opacity="0" stroke="#0004"' : ' stroke="#0002"'} stroke-width="${(view.w / 700).toFixed(3)}" data-k="${i}"/>`).join('');
+  if (view.L === 1 && artReady) s += townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy, unit)).join('');
+  const plain = cells.filter(c => !inTown(c));
   if (view.w <= 45) s += iconsSvg(plain, ox, oy);
   s += linearSvg(plain, ox, oy, view.L) + selRing(view.L, ox, oy);
   s += parents.map(([, , px, py]) => `<polygon points="${hexPts(px - ox, py - oy, 10)}" fill="none" stroke="#222" stroke-width="${(view.w / 400).toFixed(3)}" stroke-dasharray="${view.w / 120} ${view.w / 200}" pointer-events="none"/>`).join('');
