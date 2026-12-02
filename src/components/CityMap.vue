@@ -8,10 +8,10 @@
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as PIXI from 'pixi.js'
 import { Viewport } from 'pixi-viewport'
-import { buildCityLayout, type CityLayout } from '@/city/cityLayout'
-import { drawingTexture, DRAWINGS, LOD_PPM, type Lod } from '@/city/cityTextures'
+import { buildCityLayout, type CityLayout, type CityStyle } from '@/city/cityLayout'
+import { drawingTexture, LOD_PPM, type DrawingKey, type Lod } from '@/city/cityTextures'
 
-const props = defineProps<{ radius: number; seed: number; rotMode: 'none' | '120' | '60'; grid: boolean }>()
+const props = defineProps<{ radius: number; seed: number; rotMode: 'none' | '120' | '60'; grid: boolean; fabric: CityStyle }>()
 const emit = defineEmits<{ (e: 'status', s: string): void }>()
 const host = ref<HTMLDivElement>()
 let app: PIXI.Application | null = null
@@ -37,7 +37,10 @@ onMounted(async () => {
   await build()
 })
 onBeforeUnmount(() => { window.removeEventListener('resize', onResize); app?.destroy(true, { children: true }); app = null })
-watch(() => [props.radius, props.seed, props.rotMode], () => { void build() })
+watch(() => [props.radius, props.seed, props.rotMode, props.fabric], () => { void build() })
+// текстуры только тех рисунков, что есть в городе
+let used: DrawingKey[] = []
+const loadTex = async (want: Lod) => Object.fromEntries(await Promise.all(used.map(async k => [k, await drawingTexture(k, want)])))
 watch(() => props.grid, drawGrid)
 
 function onResize() { if (host.value) viewport.resize(host.value.clientWidth, host.value.clientHeight) }
@@ -45,9 +48,10 @@ function onResize() { if (host.value) viewport.resize(host.value.clientWidth, ho
 async function build() {
   const t0 = performance.now()
   emit('status', 'раскладка города…')
-  const layout: CityLayout = buildCityLayout(props.radius, props.seed, props.rotMode)
+  const layout: CityLayout = buildCityLayout(props.radius, props.seed, props.rotMode, props.fabric)
   emit('status', 'рисунки деталей…')
-  const tex = Object.fromEntries(await Promise.all(DRAWINGS.map(async k => [k, await drawingTexture(k, lod)])))
+  used = [...new Set(layout.pieces.map(p => p.key))]
+  const tex = await loadTex(lod)
   world.removeChildren().forEach(c => c.destroy())
   sprites = []
   for (const p of layout.pieces) {
@@ -76,7 +80,7 @@ async function updateLod() {
   const want: Lod = pxPerM > LOD_PPM.high * 1.5 ? 'tactical' : pxPerM > LOD_PPM.low * 1.5 ? 'high' : 'low'
   if (want === lod) return
   lod = want
-  const tex = Object.fromEntries(await Promise.all(DRAWINGS.map(async k => [k, await drawingTexture(k, want)])))
+  const tex = await loadTex(want)
   if (lod !== want) return
   for (const s of sprites) { const t = tex[s.key]!; s.sprite.texture = t.texture; s.sprite.scale.set(1 / t.ppm) }
 }

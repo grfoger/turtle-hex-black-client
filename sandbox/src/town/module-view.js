@@ -11,7 +11,7 @@ import { renderDrawing } from './drawing-svg.js';
 
 const $ = id => document.getElementById(id), svg = $('svg');
 const f2 = v => v.toFixed(3), P2 = p => f2(p[0]) + ',' + f2(p[1]), pts = poly => poly.map(P2).join(' ');
-const PID = { block: 'T', wing: 'L', block2: 'T', wing2: 'L' };
+const PID = { block: 'T', wing: 'L', block2: 'T', wing2: 'L', block3: 'T', wing3: 'L' };
 let plan, map, walls, reach = null, box;
 
 // стены дома: рёбра комнат без повторов; дверь ставится на все стены, через которые проходит её точка
@@ -26,11 +26,11 @@ function load() {
   plan = PLANS[$('piece').value](); const id = PID[$('piece').value];
   const cs = PIECES[id].cells.map(([q, r]) => tileCenter(q, r));
   box = [Math.min(...cs.map(c => c[0])) - R10 - 1, Math.min(...cs.map(c => c[1])) - R10 - 1, Math.max(...cs.map(c => c[0])) + R10 + 1, Math.max(...cs.map(c => c[1])) + R10 + 1];
-  walls = plan.buildings.flatMap(houseWalls);
+  walls = plan.walls || plan.buildings.flatMap(houseWalls);
   map = buildMap(walls, box, $('open').checked, (x, y) => inPiece(id, x, y));
   reach = null; draw();
 }
-const inAnyRoom = p => plan.buildings.some(h => h.rooms.some(rm => inPoly(p, rm.r.poly)));
+const inAnyRoom = p => plan.buildings.some(h => h.rooms.some(rm => (rm.polys || [rm.r.poly]).some(q => inPoly(p, q))));
 
 function draw() {
   const id = PID[$('piece').value], cs = PIECES[id].cells.map(([q, r]) => tileCenter(q, r)), [x0, y0, x1, y1] = box;
@@ -46,12 +46,12 @@ function draw() {
   s += `<g fill="none" stroke="#5c4a33" stroke-width="0.12" opacity="0.35">${cs.map(([x, y]) => `<polygon points="${hexPts(x, y, R10)}"/>`).join('')}</g>`;
   if ($('slots').checked) for (const sl of slotsOf(id)) { const col = sl.outer ? '#c62828' : '#185FA5';
     s += sl.spine ? `<circle cx="${f2(sl.p[0])}" cy="${f2(sl.p[1])}" r="1.2" fill="${col}" stroke="#111" stroke-width="0.4"/>` : `<circle cx="${f2(sl.p[0])}" cy="${f2(sl.p[1])}" r="0.8" fill="#fff" stroke="${col}" stroke-width="0.3"/>`; }
-  if ($('labels').checked) for (const h of plan.buildings) { const c = h.rooms[0].r.poly.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+  if ($('labels').checked) for (const h of plan.buildings) { const c = h.rooms[0].r.poly.reduce((a, p, _, A) => [a[0] + p[0] / A.length, a[1] + p[1] / A.length], [0, 0]);
     s += `<text x="${f2(c[0])}" y="${f2(c[1])}" font-size="1.1" text-anchor="middle" fill="#222" stroke="#fff" stroke-width="0.25" paint-order="stroke">${h.name}</text>`; }
   svg.innerHTML = s;
   // проверки: каждая комната достижима с улицы
   const sp = plan.streets[0].pts[1], start = [...map.cells.values()].filter(c => c.pass && onStreet(c.x, c.y)).sort((a, b) => Math.hypot(a.x - sp[0], a.y - sp[1]) - Math.hypot(b.x - sp[0], b.y - sp[1]))[0], reg = start ? map.region(start) : new Set();
-  let lost = 0, nrooms = 0; for (const h of plan.buildings) for (const rm of h.rooms) { nrooms++; const c = rm.r.poly.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]), [q, r] = cellAt(...c);
+  let lost = 0, nrooms = 0; for (const h of plan.buildings) for (const rm of h.rooms) { nrooms++; const c = rm.r.poly.reduce((a, p, _, A) => [a[0] + p[0] / A.length, a[1] + p[1] / A.length], [0, 0]), [q, r] = cellAt(...c);
     if (!reg.has(q + ',' + r)) { lost++; plan.notes.push('недоступна: ' + h.name + ' / ' + ROOM[rm.type].name); } }
   const cells = [...map.cells.values()];
   $('info').textContent = `домов ${plan.buildings.length}, помещений ${nrooms}\nокон ${windows}, дверей ${cells.filter(c => c.door).length} клеток\nнедоступных помещений: ${lost}\n` + plan.notes.slice(0, 8).join('\n');

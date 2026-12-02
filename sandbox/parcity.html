@@ -48,10 +48,10 @@ const $ = id => document.getElementById(id), f = v => v.toFixed(2);
 // рисунки деталей: каждый рисуется один раз (в своих координатах), в квартал ставится ссылкой с поворотом и зеркалом
 let ART = null;
 const artDefs = () => { if (ART) return ART; let d = '';
-  for (const k of ['block', 'block2', 'wing', 'wing2']) { const D = renderDrawing(k); d += D.clip('pc-' + k) + `<g id="d-${k}"><g clip-path="url(#pc-${k})">${D.g}</g></g>`; }
+  for (const k of ['block', 'block2', 'block3', 'wing', 'wing2', 'wing3']) { const D = renderDrawing(k); d += D.clip('pc-' + k) + `<g id="d-${k}"><g clip-path="url(#pc-${k})">${D.g}</g></g>`; }
   return ART = patterns().replace('</defs>', d + '</defs>'); };
 const pickArt = (qt, piece, seed) => { const h = Math.imul(qt.Q * 73856093 ^ qt.R * 19349663 ^ piece.charCodeAt(0) * 83492791 ^ seed * 2654435761, 1) >>> 0;
-  return (piece === 'T' || piece === 'B' ? ['block', 'block2'] : ['wing', 'wing2'])[(h >>> 7) % 2]; };
+  return (piece === 'T' || piece === 'B' ? ['block', 'block2', 'block3'] : ['wing', 'wing2', 'wing3'])[(h >>> 7) % 3]; };
 const COL = { T: '#E9B97A', B: '#F2CF8C', L: '#B9D99A', R: '#C9B3E3' };
 function draw() {
   const R = Math.max(1, Math.min(4, +$('R').value || 2)); setSeed(1); town.R = R; $('extraV').textContent = $('extra').value;

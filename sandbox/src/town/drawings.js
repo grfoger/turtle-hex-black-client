@@ -7,6 +7,7 @@ import { frame } from './walls.js';
 import { overlap } from './quarter.js';
 import { pieces } from './parcity.js';
 import { R10, tileCenter, edgeMid } from './tiles.js';
+import { street, rowsFill } from './rows.js';
 
 const EPS = 1e-6;
 export const PIECES = Object.fromEntries(pieces().filter(p => p.id === 'T' || p.id === 'L').map(p => [p.id, p]));
@@ -233,4 +234,54 @@ export function wing2Plan() {
   return P;
 }
 
-export const PLANS = { block: blockPlan, wing: wingPlan, block2: block2Plan, wing2: wing2Plan };
+// ======================= РИСУНКИ 3: свободные улицы, дома рядами от улицы, дворы внутри =======================
+// От гексов — только контур детали и места договора (на хребтовых местах улица выходит перпендикулярно краю).
+// Внутри — прямые улицы с редкими изломами под любым углом (как в старых городах); дома ставит rows.js. Ширины: хребет 5,2 м, переулок 3 м, проулок 2,2 м.
+const L = (w, types, name, door) => ({ w, types, name, door });
+const SHOPS = [L(5.5, ['shop', 'kitchen', 'bedroom'], 'Лавка', 1.5), L(6.5, ['shop', 'dwelling', 'store'], 'Лавка', 2), L(5, ['dwelling', 'kitchen', 'bedroom'], 'Дом'), L(7, ['tavern', 'kitchen', 'store'], 'Харчевня', 1.5)];
+const SHOPS2 = [L(6, ['shop', 'kitchen', 'bedroom'], 'Лавка', 2), L(5.5, ['bakery', 'store', 'bedroom'], 'Пекарня', 1.5), L(7.5, ['hall', 'kitchen', 'store'], 'Палата цеха', 1.5), L(5.5, ['shop', 'dwelling', 'kitchen'], 'Лавка', 1.5)];
+const LANE = [L(5, ['dwelling', 'kitchen', 'bedroom'], 'Дом'), L(6, ['workshop', 'kitchen', 'store'], 'Мастерская', 1.5), L(4.5, ['dwelling', 'bedroom'], 'Дом')];
+const CRAFT = [L(6, ['workshop', 'store', 'kitchen'], 'Мастерская', 1.5), L(5, ['dwelling', 'kitchen', 'bedroom'], 'Дом'), L(7, ['workshop', 'workshop', 'store'], 'Мастерская', 2)];
+const ALLEY = [L(4.5, ['dwelling', 'bedroom'], 'Домишко'), L(5.5, ['dwelling', 'kitchen'], 'Дом'), L(4.5, ['store', 'store'], 'Сарай')];
+
+// Блок 3: главная улица север–юг с лёгким изломом; поперечная улица идёт прямо от левого бокового места к правому
+// и пересекает главную на рыночной площади. Проулок от верхнего левого места спускается к поперечной, в него
+// упирается переулок от левого бокового места; от правого бокового — переулок к главной, в него выходит проулок
+// от верхнего правого места; от нижнего левого — проулок к поперечной. Нижнее правое место закрыто домами.
+export function block3Plan() {
+  const P = plan('T');
+  const streets = [
+    ({ name: 'Главная улица', rank: 0, w: 5.2, depth: 10.5, lotsL: SHOPS, lotsR: SHOPS2, pts: [[0, -55], [0, -38], [1.2, -18], [0, -9], [0, -5]] }),
+    ({ name: 'Поперечная улица', rank: 1, w: 5.2, depth: 9, depthL: 13, lotsL: LANE, lotsR: CRAFT, pts: [[-30.31, -17.5], [-27.7, -16], [27.7, -16], [30.31, -17.5]] }),
+    ({ name: 'Переулок к главной', rank: 2, w: 3, depth: 8.5, lots: CRAFT, pts: [[30.31, -37.5], [27.7, -36], [17.32, -36], [0, -37.5]] }),
+    ({ name: 'Переулок', rank: 2, w: 3, depth: 8.5, lots: LANE, pts: [[-30.31, -37.5], [-27.7, -36], [-17.32, -34]] }),
+    ({ name: 'Верхний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-17.32, -55], [-17.32, -34], [-15.5, -16]] }),
+    ({ name: 'Правый проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[17.32, -55], [17.32, -36]] }),
+    ({ name: 'Нижний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-17.32, -5], [-17.32, -9], [-15.5, -16]] }),
+  ].map(s => ({ ...s, straight: true })).map(s => street(s));
+  const squares = [{ name: 'Рыночная площадь', poly: [[-6.5, -21], [7.5, -21], [7.5, -11.5], [-6.5, -11.5]] }];
+  P.streets.push(...streets); P.squares.push(...squares);
+  P.features.push({ type: 'well', p: [4.6, -19] });
+  return rowsFill(P, { streets, squares, centers: hexCenters('T') });
+}
+
+// Крыло 3: косая улица блока проходит верхний угол насквозь; нижняя улица с изломом идёт от нижнего места основания
+// к середине нижнего ребра; их связывает средняя улица вдоль крыла. К площадке с колодцем на ней сходятся
+// проулки от вершины и от среднего места основания; от верхнего ребра — проулок к ней же выше. Нижнее место закрыто.
+export function wing3Plan() {
+  const P = plan('L');
+  const streets = [
+    ({ name: 'Косая улица', rank: 0, w: 5.2, depth: 10, lots: SHOPS, pts: [[-30.31, -17.5], [-38.97, -22.5]] }),
+    ({ name: 'Нижняя улица', rank: 0, w: 5.2, depth: 9, depthR: 13, lotsL: SHOPS2, lotsR: LANE, pts: [[-30.31, 32.5], [-32.9, 31], [-45.03, 26], [-47.63, 27.5]] }),
+    ({ name: 'Средняя улица', rank: 1, w: 4, depth: 11, lotsL: CRAFT, lotsR: LANE, pts: [[-34.64, -20], [-39.5, 8.5], [-39, 27.5]] }),
+    ({ name: 'Верхний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-47.63, -7.5], [-45.03, -6], [-37.5, -4]] }),
+    ({ name: 'Проулок от вершины', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-56.29, 12.5], [-53.69, 11], [-42.5, 8.5]] }),
+    ({ name: 'Проулок от основания', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-30.31, 12.5], [-32.91, 11], [-36.5, 9.5]] }),
+  ].map(s => ({ ...s, straight: true })).map(s => street(s));
+  const squares = [{ name: 'Площадка у колодца', poly: [[-43, 5.5], [-36, 5.5], [-36, 11.5], [-43, 11.5]] }];
+  P.streets.push(...streets); P.squares.push(...squares);
+  P.features.push({ type: 'well', p: [-41.2, 7.4] });
+  return rowsFill(P, { streets, squares, centers: hexCenters('L') });
+}
+
+export const PLANS = { block: blockPlan, wing: wingPlan, block2: block2Plan, wing2: wing2Plan, block3: block3Plan, wing3: wing3Plan };
