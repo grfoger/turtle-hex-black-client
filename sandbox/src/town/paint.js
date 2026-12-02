@@ -84,6 +84,17 @@ export function furnish(type, W, D, rng) {
     for (const tx of [W * 0.3, W * 0.62]) if (D > 2.6) s += R(tx - 0.95, y0 + 0.9, 0.3, D - 2.2, '#7d5530', 'rx="0.05"') + wood(tx - 0.6, y0 + 0.9, 0.8, D - 2.2, '#9c6a38') + R(tx + 0.25, y0 + 0.9, 0.3, D - 2.2, '#7d5530', 'rx="0.05"');
     s += wood(cx - 1.4, y1 - 0.75, 2.8, 0.6, '#6e4520') + chair(cx - 0.8, y1 - 0.1) + chair(cx, y1 - 0.1) + chair(cx + 0.8, y1 - 0.1) + hearth(x1 - 0.7, cy - 0.7, 0.7, 1.4);
     s += rug(cx - 0.8, y0 + 0.1, 1.6, 0.6, '#3c5f8c');
+  } else if (type === 'market') {
+    // крытый рынок: два ряда прилавков с товаром, проход посередине
+    for (const ty of [y0 + 0.6, y1 - 1.3]) for (let tx = x0 + 0.4; tx + 1.6 < x1; tx += 2.1) {
+      s += wood(tx, ty, 1.6, 0.7, '#a77a48');
+      const pick = Math.floor(rng() * 3); s += pick === 0 ? sack(tx + 0.45, ty + 0.35) + sack(tx + 1.1, ty + 0.35) : pick === 1 ? crate(tx + 0.25, ty + 0.1, 0.5) + crate(tx + 0.9, ty + 0.12, 0.45) : barrel(tx + 0.5, ty + 0.35, 0.25) + barrel(tx + 1.1, ty + 0.35, 0.25); }
+  } else if (type === 'stable') {
+    // стойла вдоль дальней стены: перегородки, ясли, солома; проход у входа
+    const n = Math.max(1, Math.floor((W - 0.6) / 1.6)), sw = (W - 0.6) / n, sd = Math.min(2.6, D - 1.4);
+    for (let i = 0; i <= n; i++) s += R(x0 + i * sw - 0.05, y1 - sd, 0.1, sd, '#6e4520');
+    for (let i = 0; i < n; i++) s += R(x0 + i * sw + 0.1, y1 - 0.45, sw - 0.2, 0.35, '#8a5a2e', 'rx="0.05"') + `<ellipse cx="${f2(x0 + i * sw + sw / 2)}" cy="${f2(y1 - sd / 2)}" rx="${f2(sw * 0.35)}" ry="${f2(sd * 0.3)}" fill="#d9c27a" opacity="0.8"/>`;
+    s += sack(x0 + 0.4, y0 + 0.4) + barrel(x1 - 0.4, y0 + 0.45, 0.28);
   } else if (type === 'store') {
     s += crate(x0, y0) + crate(x0 + 0.65, y0) + crate(x0, y0 + 0.65, 0.55) + barrel(x1 - 0.35, y0 + 0.35) + barrel(x1 - 0.35, y0 + 1.05) + sack(cx, y1 - 0.3) + sack(cx + 0.55, y1 - 0.35);
     if (D > 2.4) s += stairs(x1 - 0.9, y1 - 2.2, 0.85, 1.9);

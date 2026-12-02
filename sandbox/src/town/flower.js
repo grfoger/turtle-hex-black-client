@@ -29,6 +29,7 @@ export const ROOM = {
   shop: { name: 'Лавка', floor: 'plank' }, dwelling: { name: 'Горница', floor: 'plank' }, kitchen: { name: 'Кухня', floor: 'tile' },
   workshop: { name: 'Мастерская', floor: 'stone' }, bakery: { name: 'Пекарня', floor: 'tile' }, bedroom: { name: 'Спальня', floor: 'plank' },
   tavern: { name: 'Зал таверны', floor: 'plank' }, store: { name: 'Кладовая', floor: 'stone' }, hall: { name: 'Зал гильдии', floor: 'tile' },
+  stable: { name: 'Конюшня', floor: 'stone' }, market: { name: 'Крытый рынок', floor: 'stone' },
 };
 const FRONTS = ['shop', 'dwelling', 'workshop', 'shop', 'bakery', 'dwelling'], BACKS = ['kitchen', 'store', 'bedroom', 'kitchen'], WINGS = ['workshop', 'kitchen', 'bedroom', 'store'];
 

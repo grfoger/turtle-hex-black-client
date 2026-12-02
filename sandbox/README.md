@@ -4,7 +4,7 @@
 Любой тайл — детерминированная функция (сид, рецепт мира, адрес), поэтому стыки сходятся, а порядок открытия не важен.
 
 ```
-npm run sandbox        # http://localhost:8765/biomes.html , прототипы: /town.html (город), /walls.html (стены на гексах 1 м), /quarter.html (векторный квартал), /flower.html (модуль-цветок), /parquet.html (редактор паркета квартала), /lots.html (улицы → участки → дома, стили поселений), /tiles.html (город из плиток 10 м), /mosaic.html (квартал из модулей: ромб, 2×3, цветок), /parcity.html (город из кварталов-паркетов с договором 3 места на ребре)
+npm run sandbox        # http://localhost:8765/biomes.html , прототипы: /town.html (город), /walls.html (стены на гексах 1 м), /quarter.html (векторный квартал), /flower.html (модуль-цветок), /parquet.html (редактор паркета квартала), /lots.html (улицы → участки → дома, стили поселений), /tiles.html (город из плиток 10 м), /mosaic.html (квартал из модулей: ромб, 2×3, цветок), /parcity.html (город из кварталов-паркетов с договором 3 места на ребре), /modules.html (рисунки деталей: блок и крыло с домами)
 npm run sandbox:test   # эталонный снимок + проверка стыков в node
 ```
 
@@ -38,6 +38,6 @@ npm run sandbox:test   # эталонный снимок + проверка ст
 
 ## Опыты с городом (отдельно от генератора)
 
-`src/town/` и страницы `town.html`, `walls.html`, `quarter.html`, `flower.html`, `parquet.html`, `lots.html`, `tiles.html`, `mosaic.html`, `modlayout.html`, `parcity.html` — отдельные песочницы-опыты.
+`src/town/` и страницы `town.html`, `walls.html`, `quarter.html`, `flower.html`, `parquet.html`, `lots.html`, `tiles.html`, `mosaic.html`, `modlayout.html`, `parcity.html`, `modules.html` — отдельные песочницы-опыты.
 Генератор мира (`src/generator.js`, `src/gen`, `src/features`, `src/rules.js`) их не импортирует; связь только в одну сторону — опыты читают геометрию, хэши и выходы улиц.
 Решение на текущем этапе: квартал 100 м — один модуль; как он устроен внутри, решает он сам; наружу у него только договор по улицам (точки выхода на рёбрах), как у рек.
