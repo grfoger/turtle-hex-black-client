@@ -10,6 +10,11 @@ const router = createRouter({
       component: GeneralView,
     },
     {
+      path: '/city',
+      name: 'city-view',
+      component: () => import('../views/CityView.vue')
+    },
+    {
       path: '/hex/:id',
       name: 'hex-detail',
       component: () => import('../views/TemplateHexInfo.vue') // ленивая загрузка

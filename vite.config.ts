@@ -12,7 +12,9 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // песочница: генератор и город (чистый JS), пока генерация живёт в браузере
+      '@sandbox': fileURLToPath(new URL('./sandbox/src', import.meta.url))
     },
   },
 })
