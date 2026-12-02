@@ -55,22 +55,30 @@ export function pieces() {
     cells: CHILD_OFFSETS.filter(([q, r]) => baseMap.get(K(q, r)) === id), river: [],
     slots: [...ports.filter(p => baseMap.get(K(p.q, p.r)) === id).map(p => ({ ...p, outer: true })),
       ...SLOTS.filter(s => s.A === id).map(s => ({ q: s.q, r: s.r, k: s.k, outer: false, spine: s.spine, bi: s.bi })),
-      ...SLOTS.filter(s => s.B === id).map(s => ({ q: s.q + NB[s.k][0], r: s.r + NB[s.k][1], k: (s.k + 3) % 6, outer: false, spine: s.spine }))] }));
-  // третья деталь: блок с рекой — пара центральных мест (середины длинных сторон) становится руслом
-  const B = list[0], isMid = sl => (sl.outer && sl.s === 0 && sl.k === 4) || (!sl.outer && sl.bi === 4);
-  list.splice(1, 0, { id: 'TR', name: 'Блок с рекой', cells: B.cells, river: B.cells.filter(([q]) => q === 0).flatMap(([q, r]) => [[q, r, 1], [q, r, 4]]),
-    slots: B.slots.map(sl => isMid(sl) ? { ...sl, river: true, spine: false } : sl) });
-  // четвёртая: крыло с рекой — пара центральных мест крыла (середины его косых рёбер) — русло с поворотом
-  const W = list[2], mids = W.slots.filter(sl => sl.outer && sl.s === 0), has = new Set(W.cells.map(([q, r]) => K(q, r))), [A, Bm] = mids;
+      ...SLOTS.filter(s => s.B === id).map(s => ({ q: s.q + NB[s.k][0], r: s.r + NB[s.k][1], k: (s.k + 3) % 6, outer: false, spine: s.spine, bi: s.bi }))] }));
+  // река в деталях: 'TR' — блок, река прямо (середины длинных сторон); 'TT' — блок, река поворачивает из середины
+  // длинной стороны в верхнее место короткой (3-й излом сверху); 'LR' — крыло, река поперёк: от места на основании
+  // (напротив того верхнего места блока) к тупому углу — к месту косого ребра у вершины квартала
+  const B = list[0], W = list[1], isMid = sl => (sl.outer && sl.s === 0 && sl.k === 4) || (!sl.outer && sl.bi === 4);
+  const hasB = new Set(B.cells.map(([q, r]) => K(q, r))), hasW = new Set(W.cells.map(([q, r]) => K(q, r)));
+  const bTop = B.slots.find(sl => sl.outer && sl.s === 0), bBot = B.slots.find(sl => !sl.outer && sl.bi === 4), bL1 = B.slots.find(sl => sl.outer && sl.q === -3 && sl.r === -2);
+  const wBase = W.slots.find(sl => !sl.outer && sl.bi === 6), wApex = W.slots.find(sl => sl.outer && sl.s === 1 && sl.k === 2);
+  const mark = (P, used) => P.slots.map(sl => used.includes(sl) ? { ...sl, river: true, spine: false } : sl);
+  list.splice(1, 0, { id: 'TR', name: 'Блок, река прямо', cells: B.cells, river: pathIn(hasB, bTop, bBot), slots: mark(B, [bTop, bBot]) },
+    { id: 'TT', name: 'Блок, река с поворотом', cells: B.cells, river: pathIn(hasB, bBot, bL1), slots: mark(B, [bBot, bL1]) });
+  list.push({ id: 'LR', name: 'Крыло, река поперёк', cells: W.cells, river: pathIn(hasW, wBase, wApex), slots: mark(W, [wBase, wApex]) });
+  return list;
+}
+// русло внутри детали: от места A до места B без острых поворотов → куски [q, r, ребро]
+function pathIn(has, A, B) {
   const start = { q: A.q, r: A.r, d: (A.k + 3) % 6 }, key = s => K(s.q, s.r) + '|' + s.d, dist = new Map([[key(start), 0]]), prev = new Map(), open = [start]; let goal = null;
   while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (dist.get(key(open[i])) < dist.get(key(open[bi]))) bi = i;
-    const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (cur.q === Bm.q && cur.r === Bm.r && ad(cur.d, Bm.k) <= 1) { goal = cur; break; }
+    const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (cur.q === B.q && cur.r === B.r && ad(cur.d, B.k) <= 1) { goal = cur; break; }
     for (let d = 0; d < 6; d++) { const n = { q: cur.q + NB[d][0], r: cur.r + NB[d][1], d }; if (!has.has(K(n.q, n.r)) || ad(d, cur.d) >= 2) continue; const cost = cd + 1 + (d !== cur.d ? 2 : 0);
       if (cost < (dist.has(key(n)) ? dist.get(key(n)) : Infinity)) { dist.set(key(n), cost); prev.set(key(n), cur); open.push(n); } } }
   const path = []; for (let s = goal; s; s = prev.get(key(s))) path.unshift(s);
-  const rl = [[A.q, A.r, A.k], [Bm.q, Bm.r, Bm.k]]; for (let i = 1; i < path.length; i++) rl.push([path[i - 1].q, path[i - 1].r, path[i].d], [path[i].q, path[i].r, (path[i].d + 3) % 6]);
-  list.push({ id: 'LR', name: 'Крыло с рекой', cells: W.cells, river: rl, slots: W.slots.map(sl => sl.outer && sl.s === 0 ? { ...sl, river: true, spine: false } : sl) });
-  return list;
+  const rl = [[A.q, A.r, A.k], [B.q, B.r, B.k]]; for (let i = 1; i < path.length; i++) rl.push([path[i - 1].q, path[i - 1].r, path[i].d], [path[i].q, path[i].r, (path[i].d + 3) % 6]);
+  return rl;
 }
 
 // ---- раскладка квартала в повороте rk (0..5) и зеркале m ----
@@ -95,32 +103,40 @@ export function layout(rk, m) {
 // contract: 'edge' — какие места заняты, решает ребро (edgeStreets + доп. выходы);
 //           'all'  — каждое место гарантированно улица; деталь обязана соединить свой хребет, остальные места
 //                    с долей thru ведёт насквозь, иначе делает у себя тупик.
-// river: 'none' — без реки; 'center' — прямая река через центр (только блоки: пара центральных мест блока — русло);
-//        'meander' — река петляет: в квартале она идёт или прямо через блоки, или поворачивает в крыле
-//        (пара центральных мест крыла — середины его косых рёбер). Кварталы на пути реки поворачиваются под неё.
+// river: 'none' — без реки; 'center' — прямая река через центр (блоки: середины длинных сторон);
+//        'meander' — река петляет. Места реки у квартала: середина ребра (s=0) — вход в блок; место у вершины квартала
+//        (s=±1 у тупого угла крыла) — вход в крыло. Внутри: прямо через блоки, или поворот в блоке в верхнее место
+//        короткой стороны → крыло поперёк → место у вершины. Кварталы на пути реки поворачиваются под неё.
 export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3, contract = 'edge', thru = 0.4, river = 'none' } = {}) {
   const ALL = contract === 'all', RIV = river !== 'none';
   const ORIS = []; for (const a of rotMode === 'none' ? [0] : rotMode === '120' ? [0, 2, 4] : [0, 1, 2, 3, 4, 5]) for (const b of rotMode === 'none' ? [0] : [0, 1]) ORIS.push([a, b]);
-  // чей средний выход на ребре e квартала при повороте (rk, m)
-  const MID = basePorts().filter(p => p.s === 0).map(p => K(p.q, p.r)), owner = (e, o) => layout(o[0], o[1]).g.get(MID[e]);
-  // (у реки — только точные повороты: при нечётном повороте зубцы на рёбрах сдвигают места и русло рвётся)
-  const fits = (a, b) => ORIS.filter(o => o[0] % 2 === 0).filter(o => { const A = owner(a, o), B = owner(b, o);
-    if (b === (a + 3) % 6) return 'TB'.includes(A) && 'TB'.includes(B) && A !== B;
-    return ad(a, b) === 1 && A === B && 'LR'.includes(A); });
+  // места реки при повороте o: середины рёбер блоков и места у тупых углов крыльев (у реки — только точные повороты)
+  const BP = basePorts(), cellOf = (e, s) => { const p = BP[e * 3 + s + 1]; return K(p.q, p.r); };
+  const riverSlots = o => { const g = layout(o[0], o[1]).g, mid = e => g.get(cellOf(e, 0)), out = new Set();
+    for (let e = 0; e < 6; e++) if ('TB'.includes(mid(e))) out.add(e + ':0');
+    for (let e = 0; e < 6; e++) { const W = mid(e); if (!'LR'.includes(W)) continue; const e2 = [(e + 1) % 6, (e + 5) % 6].find(x => mid(x) === W), v = portXY(0, 0, e2, 0, QR);
+      const s = [-1, 1].sort((a, b) => { const pa = portXY(0, 0, e, a, QR), pb = portXY(0, 0, e, b, QR); return Math.hypot(pa[0] - v[0], pa[1] - v[1]) - Math.hypot(pb[0] - v[0], pb[1] - v[1]); })[0]; out.add(e + ':' + s); }
+    return out; };
+  const RS = new Map(ORIS.filter(o => o[0] % 2 === 0).map(o => [o, riverSlots(o)]));
+  const fits = (a, b) => [...RS].filter(([o, set]) => { if (!set.has(a.e + ':' + a.s) || !set.has(b.e + ':' + b.s) || a.e === b.e) return false;
+    if (a.s === 0 && b.s === 0) return b.e === (a.e + 3) % 6; return a.s === 0 || b.s === 0; }).map(([o]) => o);
   // ---- путь реки по кварталам: из центра в обе стороны, пока не выйдет за город ----
   const riverQ = new Map();
   if (RIV) {
-    const rr = rngFrom(NS, 11, seed), opts = e => river === 'center' ? [[(e + 3) % 6, 1]] : [[(e + 3) % 6, 0.5], [(e + 1) % 6, 0.25], [(e + 5) % 6, 0.25]];
+    const rr = rngFrom(NS, 11, seed), ALLS = []; for (let e = 0; e < 6; e++) for (const s of [-1, 0, 1]) ALLS.push({ e, s });
+    const opts = x => { if (river === 'center') return x.s === 0 ? [[{ e: (x.e + 3) % 6, s: 0 }, 1]] : [];
+      if (x.s === 0) { const v = ALLS.filter(y => y.s !== 0 && y.e !== x.e); return [[{ e: (x.e + 3) % 6, s: 0 }, 0.5], ...v.map(y => [y, 0.5 / v.length])]; }
+      const m = ALLS.filter(y => y.s === 0 && y.e !== x.e); return m.map(y => [y, 1 / m.length]); };
     const pick = list => { const t = list.reduce((x, y) => x + y[1], 0); let u = rr() * t; for (const it of list) if ((u -= it[1]) <= 0) return it[0]; return list[list.length - 1][0]; };
-    for (let tr = 0; tr < 80; tr++) {
-      const path = new Map(), eb = Math.floor(rr() * 6), firsts = opts(eb).filter(([ea]) => ea !== eb && fits(ea, eb).length); if (!firsts.length) continue;
-      const ea = pick(firsts); path.set('0,0', { a: ea, b: eb });
-      const walk = out => { let cq = DIRS[out][0], cr = DIRS[out][1], entry = (out + 3) % 6;
+    for (let tr = 0; tr < 120; tr++) {
+      const path = new Map(), b0 = { e: Math.floor(rr() * 6), s: 0 }, firsts = opts(b0).filter(([a]) => fits(a, b0).length); if (!firsts.length) continue;
+      const a0 = pick(firsts); path.set('0,0', { a: a0, b: b0 });
+      const walk = out => { let cq = DIRS[out.e][0], cr = DIRS[out.e][1], entry = { e: (out.e + 3) % 6, s: out.s };
         while (inTown(cq, cr)) { if (path.has(K(cq, cr))) return false;
-          const ok = opts(entry).filter(([x]) => fits(entry, x).length && !path.has(K(cq + DIRS[x][0], cr + DIRS[x][1]))); if (!ok.length) return false;
-          const x = pick(ok); path.set(K(cq, cr), { a: entry, b: x }); cq += DIRS[x][0]; cr += DIRS[x][1]; entry = (x + 3) % 6; }
+          const ok = opts(entry).filter(([x]) => fits(entry, x).length && !path.has(K(cq + DIRS[x.e][0], cr + DIRS[x.e][1]))); if (!ok.length) return false;
+          const x = pick(ok); path.set(K(cq, cr), { a: entry, b: x }); cq += DIRS[x.e][0]; cr += DIRS[x.e][1]; entry = { e: (x.e + 3) % 6, s: x.s }; }
         return true; };
-      if (walk(eb) && walk(ea)) { for (const [k, v] of path) riverQ.set(k, v); break; }
+      if (walk(b0) && walk(a0)) { for (const [k, v] of path) riverQ.set(k, v); break; }
     }
   }
   const quarters = [], cells = new Map();
@@ -128,31 +144,33 @@ export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3, co
     if (!inTown(Q, Rr)) continue;
     const rng = rngFrom(NS, Q, Rr, seed);
     let rk = rotMode === 'none' ? 0 : rotMode === '120' ? 2 * Math.floor(rng() * 3) : Math.floor(rng() * 6), m = rotMode === 'none' ? 0 : rng() < 0.5 ? 1 : 0;
-    const rv = riverQ.get(K(Q, Rr)); let rinfo = null;
-    if (rv) { const cand = fits(rv.a, rv.b); [rk, m] = cand[Math.floor(rng() * cand.length)];
-      const W = owner(rv.a, [rk, m]); rinfo = { a: rv.a, b: rv.b, type: 'LR'.includes(W) ? 'wing' : 'block', W }; }
-    const L = layout(rk, m), qt = { Q, R: Rr, rk, m, fixed: L.fixed, rng, mods: {}, ports: [], slots: [], river: rinfo, rdir: L.rdir };
+    const rv = riverQ.get(K(Q, Rr));
+    if (rv) { const cand = fits(rv.a, rv.b); [rk, m] = cand[Math.floor(rng() * cand.length)]; }
+    const L = layout(rk, m), qt = { Q, R: Rr, rk, m, fixed: L.fixed, rng, mods: {}, ports: [], slots: [], river: rv || null };
     for (const id of MODS) qt.mods[id] = { id, cells: [], ports: [] };
-    for (const [kk, id] of L.g) { const [dq, dr] = kk.split(',').map(Number), c = { q: 10 * Q + dq, r: 10 * Rr + dr, qt, mod: id, river: false }; cells.set(K(c.q, c.r), c); qt.mods[id].cells.push(c);
-      if (rinfo && rinfo.type === 'block' && L.river.has(kk) && 'TB'.includes(id)) { c.river = true; c.rdirs = new Set([L.rdir, (L.rdir + 3) % 6]); } }
+    for (const [kk, id] of L.g) { const [dq, dr] = kk.split(',').map(Number), c = { q: 10 * Q + dq, r: 10 * Rr + dr, qt, mod: id, river: false }; cells.set(K(c.q, c.r), c); qt.mods[id].cells.push(c); }
     quarters.push(qt);
-
   }
   const at = (q, r) => cells.get(K(q, r)), nbr = (c, k) => at(c.q + NB[k][0], c.r + NB[k][1]);
   const portCell = (qt, e, s) => { const k = KE[e], p = portXY(qt.Q, qt.R, e, s, QR), [cq, cr] = childRound(p[0] / R10, p[1] / R10); let c = at(cq, cr); if (!c || c.qt !== qt) c = at(cq - NB[k][0], cr - NB[k][1]); return c && c.qt === qt ? c : null; };
-  // ---- русло: в блоке — средний столбец (уже отмечен), в крыле — путь от середины одного косого ребра до другой ----
+  // ---- русло внутри квартала: из места входа к месту выхода; между деталями — только через места реки
+  //      (середина границы блоков, верхнее место короткой стороны нижнего блока к крылу) ----
   const riverLinks = [];
   for (const qt of quarters) { const rv = qt.river; if (!rv) continue;
-    if (rv.type === 'block') { for (const c of qt.mods.T.cells.concat(qt.mods.B.cells)) if (c.river) for (const k of c.rdirs) riverLinks.push([c, k]); continue; }
-    const A = portCell(qt, rv.a, 0), B = portCell(qt, rv.b, 0), ka = KE[rv.a], kb = KE[rv.b], inW = c => c && c.qt === qt && c.mod === rv.W;
+    const L = layout(qt.rk, qt.m), gate = new Set();
+    for (const s of L.slots) if ((s.A === 'T' && s.bi === 4) || (s.A === 'B' && (s.bi === 6 || s.bi === 8))) { const c = at(10 * qt.Q + s.q, 10 * qt.R + s.r), n = c && nbr(c, s.k); if (c && n) { gate.add(K(c.q, c.r) + '|' + s.k); gate.add(K(n.q, n.r) + '|' + (s.k + 3) % 6); } }
+    const A = portCell(qt, rv.a.e, rv.a.s), B = portCell(qt, rv.b.e, rv.b.s), ka = KE[rv.a.e], kb = KE[rv.b.e];
     const start = { c: A, d: (ka + 3) % 6 }, key = s => K(s.c.q, s.c.r) + '|' + s.d, dist = new Map([[key(start), 0]]), prev = new Map(), open = [start]; let goal = null;
     while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (dist.get(key(open[i])) < dist.get(key(open[bi]))) bi = i;
       const cur = open.splice(bi, 1)[0], cd = dist.get(key(cur)); if (cur.c === B && ad(cur.d, kb) <= 1) { goal = cur; break; }
-      for (let d = 0; d < 6; d++) { const n = nbr(cur.c, d); if (!inW(n) || ad(d, cur.d) >= 2) continue; const cost = cd + 1 + (d !== cur.d ? 2 : 0), nk = key({ c: n, d });
+      for (let d = 0; d < 6; d++) { const n = nbr(cur.c, d); if (!n || n.qt !== qt || ad(d, cur.d) >= 2) continue; if (n.mod !== cur.c.mod && !gate.has(K(cur.c.q, cur.c.r) + '|' + d)) continue;
+        const cost = cd + 1 + (d !== cur.d ? 2 : 0), nk = key({ c: n, d });
         if (cost < (dist.has(nk) ? dist.get(nk) : Infinity)) { dist.set(nk, cost); prev.set(nk, cur); open.push({ c: n, d }); } } }
     const path = []; for (let s = goal; s; s = prev.get(key(s))) path.unshift(s);
+    qt.riverOk = !!goal; qt.riverCross = new Set();
     const mark = (c, k) => { c.river = true; if (!c.rdirs) c.rdirs = new Set(); c.rdirs.add(k); riverLinks.push([c, k]); };
-    mark(A, ka); mark(B, kb); for (let i = 1; i < path.length; i++) { mark(path[i - 1].c, path[i].d); mark(path[i].c, (path[i].d + 3) % 6); }
+    mark(A, ka); mark(B, kb); for (let i = 1; i < path.length; i++) { mark(path[i - 1].c, path[i].d); mark(path[i].c, (path[i].d + 3) % 6);
+      if (path[i - 1].c.mod !== path[i].c.mod) qt.riverCross.add(K(path[i - 1].c.q, path[i - 1].c.r) + '|' + path[i].d).add(K(path[i].c.q, path[i].c.r) + '|' + (path[i].d + 3) % 6); }
   }
   const straight = c => c.rdirs && c.rdirs.size === 2 && [...c.rdirs].every(k => c.rdirs.has((k + 3) % 6));
   // ---- выходы на рёбрах квартала: как решил город (edgeStreets) + дополнительные слоты по хэшу самого ребра ----
@@ -162,7 +180,7 @@ export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3, co
       const p = portXY(qt.Q, qt.R, e, s, QR), [cq, cr] = childRound(p[0] / R10, p[1] / R10);
       let c = at(cq, cr); if (!c || c.qt !== qt) c = at(cq - NB[k][0], cr - NB[k][1]); if (!c || c.qt !== qt) continue;
       const other = inTown(qt.Q + [1, 1, 0, -1, -1, 0][e], qt.R + [0, -1, -1, 0, 1, 1][e]);
-      const isRiver = !!qt.river && (e === qt.river.a || e === qt.river.b) && s === 0;
+      const isRiver = !!qt.river && [qt.river.a, qt.river.b].some(x => x.e === e && x.s === s);
       const on = !isRiver && (ALL || !!st[s] || (other && hash(NS, 7, seed, q0, r0, ce, s) < extra)), spine = ALL && s === 0;
       qt.ports.push({ c, k, on, spine, river: isRiver, main: st[s] === '=', outer: true, wall: !other }); if (on) qt.mods[c.mod].ports.push({ c, k, spine });
     }
@@ -170,7 +188,7 @@ export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3, co
   // ---- внутренние места: включаем по правилам ----
   for (const qt of quarters) {
     const L = layout(qt.rk, qt.m), rng = qt.rng, outerOn = qt.ports.filter(p => p.on);
-    const sl = L.slots.map(s => { const c = at(10 * qt.Q + s.q, 10 * qt.R + s.r); return { c, k: s.k, A: s.A, B: s.B, on: false, outer: false, spine: ALL && s.spine, river: !!qt.river && qt.river.type === 'block' && s.A === 'T' && s.bi === 4 }; }).filter(s => s.c && s.c.mod === s.A && nbr(s.c, s.k) && nbr(s.c, s.k).mod === s.B);
+    const sl = L.slots.map(s => { const c = at(10 * qt.Q + s.q, 10 * qt.R + s.r); return { c, k: s.k, A: s.A, B: s.B, on: false, outer: false, spine: ALL && s.spine, river: !!qt.riverCross && !!c && qt.riverCross.has(K(c.q, c.r) + '|' + s.k) }; }).filter(s => s.c && s.c.mod === s.A && nbr(s.c, s.k) && nbr(s.c, s.k).mod === s.B);
     // границу блоков пересекают улицы, которые идут по прямой от выхода квартала
     const inLine = (s, from, d) => { for (let c = from, i = 0; c && c.qt === qt && i < 12; c = nbr(c, d), i++) if (outerOn.some(p => p.c === c && p.k === d)) return true; return false; };
     if (ALL) sl.forEach(s => s.on = !s.river);
@@ -203,7 +221,7 @@ export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3, co
     // у реки: место, попавшее на изгиб русла, — набережная (улица упирается в реку); в крыле с рекой все
     // остальные места — хребет (полоса за рекой связана с соседями)
     const quay = md.ports.filter(p => p.c.river && !straight(p.c)), ports = md.ports.filter(p => !quay.includes(p));
-    const wingRiver = qt.river && qt.river.type === 'wing' && qt.river.W === id;
+    const riverMod = md.cells.some(c => c.river), wingRiver = riverMod && 'LR'.includes(id);
     const dead = ALL ? ports.filter(p => !p.spine && !wingRiver && rng() >= thru) : [];
     const P = ports.filter(p => !dead.includes(p));
     for (const p of P) add(p.c, p.k);
@@ -214,7 +232,7 @@ export function buildParCity({ R = 2, seed = 1, rotMode = '120', extra = 0.3, co
           add(c, d); add(n, (d + 3) % 6); if (street.has(n)) break; used.add(n); c = n; } } };
     if (!P.length) { stubAll(); continue; }
     const join = (p, sharp) => route(p, (s, first) => !first && !s.c.river && street.has(s.c) && (sharp || okJoin(s.c, (s.d + 3) % 6)), sharp);
-    if (wingRiver) {   // крыло с рекой: полоса за рекой бывает разрезана изгибами русла на карманы — связываем, что связывается
+    if (riverMod) {   // деталь с рекой: полоса за рекой бывает разрезана изгибами русла на карманы — связываем, что связывается
       let left = [...P];
       while (left.length) { let done = false;
         for (let i = 0; i < left.length && !done; i++) for (let j = i + 1; j < left.length && !done; j++) { const a = left[i], b = left[j]; if (street.has(a.c) || street.has(b.c)) continue;

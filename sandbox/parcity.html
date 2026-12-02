@@ -78,7 +78,7 @@ $('next').addEventListener('click', () => { $('seed').value = (+$('seed').value 
 for (const id of ['R', 'rot', 'extra', 'thru', 'contract', 'river', 'seed', 'slots']) $(id).addEventListener(id === 'extra' || id === 'thru' ? 'input' : 'change', draw);
 // ---- детали отдельно: клетки, контур, места (красные — на ребре квартала, синие — к соседнему модулю) ----
 function drawPieces() {
-  const PC = { T: COL.T, TR: COL.T, L: COL.L, LR: COL.L };
+  const PC = { T: COL.T, TR: COL.T, TT: COL.T, L: COL.L, LR: COL.L };
   $('pieces').innerHTML = pieces().map(p => {
     const set = new Set(p.cells.map(([q, r]) => q + ',' + r)), hex = (q, r) => { const [x, y] = tileCenter(q, r); return Array.from({ length: 6 }, (_, k) => [x + R10 * Math.cos(Math.PI / 3 * k), y + R10 * Math.sin(Math.PI / 3 * k)]); };
     let s = '', bd = '', dots = '', x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
