@@ -48,8 +48,12 @@ function visibleCells() {
 function townQuarters(parents) {
   if (view.L > 1) return [];
   const seen = new Map();
-  for (const [Q1, R1] of parents) { const [Q, R] = view.L === 1 ? [Q1, R1] : parentOf(Q1, R1), k = Q + ',' + R; if (seen.has(k)) continue;
-    const p = getCell(2, Q, R); seen.set(k, p && p.b === B.town ? [Q, R, ...toPx(Q, R, Math.pow(10, 2 - view.L))] : null); }
+  for (const [Q1, R1] of parents) {
+    const [Q, R] = view.L === 1 ? [Q1, R1] : parentOf(Q1, R1), k = Q + ',' + R;
+    if (seen.has(k)) continue;
+    const p = getCell(2, Q, R);
+    seen.set(k, p && p.b === B.town ? [Q, R, ...toPx(Q, R, Math.pow(10, 2 - view.L))] : null);
+  }
   return [...seen.values()].filter(Boolean);
 }
 
@@ -57,37 +61,50 @@ let pending = false;
 export function render() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
 function draw() {
   document.getElementById('editCount').textContent = EDITS.size ? 'клеток с правками: ' + EDITS.size : '';
-  const h = view.w * ASPECT;
-  // рисуем относительно центра окна: SVG считает в одинарной точности, а координаты глубоких уровней — десятки миллионов
-  const ox = view.cx, oy = view.cy;
+  const h = view.w * ASPECT, { cells, parents, batches } = visibleCells();
+  shown = cells;
   svg.setAttribute('viewBox', `${-view.w / 2} ${-h / 2} ${view.w} ${h}`);
-  const { cells, parents, batches } = visibleCells(); shown = cells;
+  svg.innerHTML = mapSvg(cells, parents);
+  info.innerHTML = infoHtml(batches);
+  renderCrumbs();
+}
+// SVG карты. Рисуем относительно центра окна (ox, oy): SVG считает в одинарной точности, а координаты глубоких уровней — десятки миллионов
+function mapSvg(cells, parents) {
+  const ox = view.cx, oy = view.cy, unit = Math.pow(10, view.L) / SQ3;   // unit — метров в единице уровня (размер гекса = 1)
   // городские кварталы (100 м) на уровнях 10 м и 1 м — рисунки деталей; под ними значки и линии не рисуем
   const townQ = townQuarters(parents);
   const artReady = townQ.length > 0 && (view.L === 0 ? ensureTownVector(render) : ensureTownArt(render));
-  const inTown = c => { if (!artReady) return false; if (view.L === 1) return c.b === B.town; const [Q, R] = parentOf(...parentOf(c.q, c.r)); return townQ.some(t => t[0] === Q && t[1] === R); };
-  const unit = Math.pow(10, view.L) / SQ3;                               // метров в единице уровня (размер гекса = 1)
-  let s = '';
-  if (view.L === 0 && artReady) s += townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy, unit, true)).join('');
-  // на 1 м клетки города прозрачные поверх рисунка — видна только тактическая сетка, клик по клетке работает
-  s += cells.map((c, i) => `<polygon points="${hexPts(c.x - ox, c.y - oy, 1)}" fill="${BIOMES[c.b].color}"${view.L === 0 && inTown(c) ? ' fill-opacity="0" stroke="#0004"' : ' stroke="#0002"'} stroke-width="${(view.w / 700).toFixed(3)}" data-k="${i}"/>`).join('');
-  if (view.L === 1 && artReady) s += townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy, unit)).join('');
+  const inTown = c => {
+    if (!artReady) return false;
+    if (view.L === 1) return c.b === B.town;
+    const [Q, R] = parentOf(...parentOf(c.q, c.r));
+    return townQ.some(t => t[0] === Q && t[1] === R);
+  };
+  const quarters = vector => townQ.map(([Q, R, px, py]) => townQuarterSvg(Q, R, px, py, ox, oy, unit, vector)).join('');
+  // на 1 м клетки города прозрачные поверх векторного рисунка — видна только тактическая сетка, клик по клетке работает
+  const cellSvg = (c, i) => `<polygon points="${hexPts(c.x - ox, c.y - oy, 1)}" fill="${BIOMES[c.b].color}"${view.L === 0 && inTown(c) ? ' fill-opacity="0" stroke="#0004"' : ' stroke="#0002"'} stroke-width="${(view.w / 700).toFixed(3)}" data-k="${i}"/>`;
+  const parentSvg = ([, , px, py]) => `<polygon points="${hexPts(px - ox, py - oy, 10)}" fill="none" stroke="#222" stroke-width="${(view.w / 400).toFixed(3)}" stroke-dasharray="${view.w / 120} ${view.w / 200}" pointer-events="none"/>`;
   const plain = cells.filter(c => !inTown(c));
+  let s = '';
+  if (view.L === 0 && artReady) s += quarters(true);
+  s += cells.map(cellSvg).join('');
+  if (view.L === 1 && artReady) s += quarters(false);   // на 10 м рисунок-картинка поверх клеток
   if (view.w <= 45) s += iconsSvg(plain, ox, oy);
   s += linearSvg(plain, ox, oy, view.L) + selRing(view.L, ox, oy);
-  s += parents.map(([, , px, py]) => `<polygon points="${hexPts(px - ox, py - oy, 10)}" fill="none" stroke="#222" stroke-width="${(view.w / 400).toFixed(3)}" stroke-dasharray="${view.w / 120} ${view.w / 200}" pointer-events="none"/>`).join('');
-  svg.innerHTML = s;
-  // сведения об уровне: гекс уровня выше под центром окна
-  const [Qc, Rc] = view.L < TOP ? childRound(view.cx / 10, view.cy / 10) : [0, 0];
+  s += parents.map(parentSvg).join('');
+  return s;
+}
+// сведения об уровне: гекс уровня выше под центром окна, его состав и статистика правил, нарушения на экране
+function infoHtml(batches) {
   let html = `Показан уровень ${view.L} (${SIZE[view.L]}). Мир — тор ${world.N}×${world.N} гексов по ${SIZE[TOP]}: кругосветка за ${world.N} шагов в любую из 6 сторон.<br>`;
   if (view.L < TOP) {
-    const b = getBatch(view.L + 1, Qc, Rc), v = countViolations(batches, view.L), [wq, wr] = wrap(view.L + 1, Qc, Rc);
+    const [Qc, Rc] = childRound(view.cx / 10, view.cy / 10), [wq, wr] = wrap(view.L + 1, Qc, Rc);
+    const b = getBatch(view.L + 1, Qc, Rc), v = countViolations(batches);
     const rows = [...b.shares].sort((a, c) => c[1] - a[1]).map(([bb, n]) => `<div><span class="sw" style="background:${BIOMES[bb].color}"></span>${BIOMES[bb].name} — ${n}%</div>`).join('');
     html += `Гекс в центре (ур. ${view.L + 1}, ${SIZE[view.L + 1]}, q=${wq}, r=${wr}): <b>${BIOMES[b.dom].name}</b>${rows}${statsHtml(b.stats)}` +
       `<div>На экране: нарушений соседства <b>${v.total}</b> (на стыках ${v.border}), разрывов рек/дорог <b>${v.breaks}</b></div>`;
   } else html += statsHtml(getTopStats());
-  info.innerHTML = html + '<div class="meta">Колесо — масштаб (с галочкой «Колесо меняет уровень» — и переход между уровнями), перетаскивание — сдвиг, клик по клетке — провалиться в неё, «▲ выше» — на уровень выше.</div>';
-  renderCrumbs();
+  return html + '<div class="meta">Колесо — масштаб (с галочкой «Колесо меняет уровень» — и переход между уровнями), перетаскивание — сдвиг, клик по клетке — провалиться в неё, «▲ выше» — на уровень выше.</div>';
 }
 
 // ---- правка дорог мышью: клик по клетке, затем по соседней ----

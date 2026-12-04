@@ -1,9 +1,8 @@
 // Векторный план квартала 100 м: улицы от выходов на гранях, площадь, переулки, дома-прямоугольники под углом 30°·k.
 // Всё в глобальных метрах; центры клеток 10 м и 1 м совпадают с узлами решётки, поэтому стены домов ложатся на «удобные» прямые.
 // Улицы на гранях решает town.js (edgeStreets) — стыки с соседними кварталами сходятся так же, как в клеточном прототипе.
-import { DIRS, toPx, hexNorm } from '../core/hex.js';
+import { DIRS, toPx, hexNorm, portXY } from '../core/hex.js';
 import { hash, rngFrom, strHash } from '../core/random.js';
-import { portXY } from '../features/linear.js';
 import { districtOf, edgeStreets } from './town.js';
 import { frame, rectPoly, px, cellAt } from './walls.js';
 

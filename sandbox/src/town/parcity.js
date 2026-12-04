@@ -6,9 +6,8 @@
 // Крыло — вторая деталь: остальные места косых рёбер и ответные места блоков.
 // Квартал поворачивается (120° и зеркало — точно; 60° — зубцы на рёбрах передаются соседнему модулю).
 // Улицы внутри модуля соединяют его занятые места прямыми и поворотами на 60°.
-import { CHILD_OFFSETS, childRound, toPx, DIRS } from '../core/hex.js';
+import { CHILD_OFFSETS, childRound, toPx, DIRS, portXY, canonEdge } from '../core/hex.js';
 import { rngFrom, strHash, hash } from '../core/random.js';
-import { portXY, canonEdge } from '../features/linear.js';
 import { edgeStreets, inTown } from './town.js';
 import { QR } from './quarter.js';
 import { R10, NB, tileCenter } from './tiles.js';

@@ -3,9 +3,8 @@
 // Совместимость: S только с S; W и O — друг с другом и сами с собой.
 // Шаги: улицы от выходов квартала прокладываются по плиткам (прямо, плавные повороты на 60°) → к улицам торцом
 // пристраиваются дома из 1–3 плиток (фасад 5,2 м, вглубь 10–30 м) → остальное — дворы.
-import { CHILD_OFFSETS, toPx, childRound } from '../core/hex.js';
+import { CHILD_OFFSETS, toPx, childRound, portXY } from '../core/hex.js';
 import { rngFrom, strHash } from '../core/random.js';
-import { portXY } from '../features/linear.js';
 import { edgeStreets } from './town.js';
 import { QR } from './quarter.js';
 import { frame, rectPoly } from './walls.js';

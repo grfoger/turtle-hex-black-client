@@ -1,8 +1,7 @@
 // Сборка города из кварталов 100 м. Чистые функции: квартал зависит только от (сид, параметры города, свои координаты).
 // Порядок: районы (по координатам) → улицы на рёбрах (каждое ребро решает само) → начинка квартала (модуль или шаблон).
-import { DIRS, K, hexDist, dirIndex, childRound } from '../core/hex.js';
+import { DIRS, K, hexDist, dirIndex, childRound, portXY, canonEdge } from '../core/hex.js';
 import { hash, rngFrom, strHash } from '../core/random.js';
-import { portXY, canonEdge } from '../features/linear.js';
 import { CELL, isPass, INTERIOR, isInterior, EDGE, EDGE_NB, variant, MODULE, DISTRICTS } from './modules.js';
 
 const NS = strHash('town');

@@ -1,60 +1,97 @@
 // Дороги: сеть между поселениями на верхнем уровне (ранг по трафику), уточнение до детей, хутора и тропы.
-import { DIRS, K, dirIndex } from '../core/hex.js';
+import { K } from '../core/hex.js';
+import { pathTo } from '../core/graph.js';
 import { TOP, world } from '../world/config.js';
 import { dirW, distW } from '../world/topology.js';
 import { BIOMES, WATER } from '../world/biomes.js';
-import { LINEAR, NS_KH, edgeSlot, addPort, refineLinear, isLakeOrSea } from './linear.js';
+import { LINEAR, NS_KH, edgeSlot, addPort, nodeOf, portsAlong, hasLine, refineLinear, isLakeOrSea } from './linear.js';
+
+// Поселения: случайные клетки суши, где их можно ставить, не ближе 4 гексов друг к другу.
+// Размер: 3 — город (доля big %), 2 — посёлок, 1 — деревня. Крупные — первыми: они подключаются раньше → магистраль между ними.
+function placeTowns(ctx, pass) {
+  const candidates = ctx.cells.filter(c => pass(c) && BIOMES[c.b].towns !== false).sort((a, b) => ctx.rand(b.q, b.r, 1) - ctx.rand(a.q, a.r, 1));
+  const towns = [];
+  for (const c of candidates) {
+    if (towns.length >= ctx.p.towns) break;
+    if (towns.every(t => distW(TOP, [t.q, t.r], [c.q, c.r]) >= 4)) towns.push(c);
+  }
+  const big = ctx.p.big, sizeOf = t => { const x = ctx.rand(t.q, t.r, 2) * 100; return x < big ? 3 : x < big + (100 - big) / 2 ? 2 : 1; };
+  const size = new Map(towns.map(t => [t, sizeOf(t)]));
+  towns.sort((a, b) => size.get(b) - size.get(a));
+  return { towns, size };
+}
+// Самый дешёвый путь от start до любой клетки сети onRoad (Дейкстра; идти по сети дёшево). [start, …, сеть] или null
+function cheapestToNetwork(ctx, start, onRoad, pass) {
+  const dist = new Map([[start, 0]]), prev = new Map(), open = [start];
+  while (open.length) {
+    open.sort((a, b) => dist.get(a) - dist.get(b));
+    const x = open.shift();
+    if (onRoad.has(x)) { const path = []; for (let p = x; p; p = prev.get(p)) path.unshift(p); return path; }
+    for (const n of ctx.nb(x)) {
+      if (!pass(n)) continue;
+      const nd = dist.get(x) + (onRoad.has(n) ? 0.3 : (BIOMES[n.b].travelCost || 2));
+      if (nd < (dist.has(n) ? dist.get(n) : Infinity)) { dist.set(n, nd); prev.set(n, x); if (!open.includes(n)) open.push(n); }
+    }
+  }
+  return null;
+}
+// Сеть: поселения по очереди подключаются к уже построенной сети. Недостижимое (остров) начинает свою сеть.
+// Возвращает граф дорог adj (клетка → соседи по дороге) и число проложенных дорог.
+function connectTowns(ctx, towns, pass) {
+  const adj = new Map(), link = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) { if (!adj.has(x)) adj.set(x, new Set()); adj.get(x).add(y); } };
+  const onRoad = new Set(towns.slice(0, 1));
+  let roads = 0;
+  for (const t of towns.slice(1)) {
+    const path = cheapestToNetwork(ctx, t, onRoad, pass);
+    if (path) {
+      for (let i = path.length - 1; i > 0; i--) link(path[i - 1], path[i]);   // от сети к поселению (порядок связей = порядок точек стыковки)
+      path.forEach(c => onRoad.add(c));
+      roads++;
+    }
+    onRoad.add(t);
+  }
+  return { adj, roads };
+}
+const segKey = (a, b) => { const ka = K(a.q, a.r), kb = K(b.q, b.r); return ka < kb ? ka + '|' + kb : kb + '|' + ka; };
+// Трафик: каждая пара связанных сетью поселений добавляет sizeA·sizeB на все отрезки пути между ними. Отрезок → трафик
+function countTraffic(towns, size, adj) {
+  const traffic = new Map();
+  towns.forEach((a, i) => {
+    if (!adj.has(a)) return;
+    const prev = new Map([[a, null]]), queue = [a];   // дерево путей от a по сети
+    while (queue.length) { const x = queue.shift(); for (const y of adj.get(x) || []) if (!prev.has(y)) { prev.set(y, x); queue.push(y); } }
+    for (const b of towns.slice(i + 1)) {
+      if (!prev.has(b)) continue;
+      const w = size.get(a) * size.get(b);
+      for (let x = b; prev.get(x); x = prev.get(x)) { const k = segKey(x, prev.get(x)); traffic.set(k, (traffic.get(k) || 0) + w); }
+    }
+  });
+  return traffic;
+}
 
 export const roadRules = {
   top: { id: 'top.roads', ns: 'roads', stage: 'top', name: 'Дороги между городами (ранг по трафику)', params: [
       { key: 'towns', label: 'Поселений', min: 0, max: 16, step: 1, value: 8 }, { key: 'big', label: 'Доля крупных, %', min: 0, max: 100, step: 5, value: 25 }],
     apply(ctx) {
-      const ROAD_TYPES = world.roadTypes;
-      const kh = NS_KH.roads, pass = c => c && !WATER.has(c.b);
-      const node = c => c.data[this.ns] || (c.data[this.ns] = { ports: [] });
-      const towns = [];
-      for (const c of ctx.cells.filter(c => pass(c) && BIOMES[c.b].towns !== false).sort((a, b) => ctx.rand(b.q, b.r, 1) - ctx.rand(a.q, a.r, 1))) {
-        if (towns.length >= ctx.p.towns) break;
-        if (towns.every(t => distW(TOP, [t.q, t.r], [c.q, c.r]) >= 4)) towns.push(c);
-      }
-      // размер поселения: 3 — город, 2 — посёлок, 1 — деревня
-      const tsize = new Map(towns.map(t => { const x = ctx.rand(t.q, t.r, 2) * 100; return [t, x < ctx.p.big ? 3 : x < ctx.p.big + (100 - ctx.p.big) / 2 ? 2 : 1]; }));
-      towns.sort((a, b) => tsize.get(b) - tsize.get(a)); // крупные подключаются первыми → магистраль между ними
-      towns.forEach(t => { node(t).town = tsize.get(t); });
-      const adj = new Map(), link = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) { if (!adj.has(x)) adj.set(x, new Set()); adj.get(x).add(y); } };
-      const onRoad = new Set(towns.slice(0, 1)); let roads = 0;
-      for (const t of towns.slice(1)) {
-        const dist = new Map([[t, 0]]), prev = new Map(), open = [t]; let hit = null;
-        while (open.length) {
-          open.sort((a, b) => dist.get(a) - dist.get(b)); const x = open.shift();
-          if (onRoad.has(x)) { hit = x; break; }
-          ctx.nb(x).forEach(n => { if (!pass(n)) return; const nd = dist.get(x) + (onRoad.has(n) ? 0.3 : (BIOMES[n.b].travelCost || 2));
-            if (nd < (dist.has(n) ? dist.get(n) : Infinity)) { dist.set(n, nd); prev.set(n, x); if (!open.includes(n)) open.push(n); } });
-        }
-        if (!hit) { onRoad.add(t); continue; } // недостижимо (остров) → начало своей сети
-        for (let x = hit; x !== t; x = prev.get(x)) { link(prev.get(x), x); onRoad.add(x); onRoad.add(prev.get(x)); }
-        onRoad.add(t); roads++;
-      }
-      // трафик: каждая пара поселений, связанных сетью, добавляет size·size на все отрезки своего пути
-      const ek = (a, b) => K(a.q, a.r) < K(b.q, b.r) ? K(a.q, a.r) + '|' + K(b.q, b.r) : K(b.q, b.r) + '|' + K(a.q, a.r);
-      const traffic = new Map();
-      towns.forEach((a, i) => {
-        if (!adj.has(a)) return;
-        const prev = new Map([[a, null]]), qu = [a];
-        while (qu.length) { const x = qu.shift(); for (const y of adj.get(x) || []) if (!prev.has(y)) { prev.set(y, x); qu.push(y); } }
-        for (const b of towns.slice(i + 1)) { if (!prev.has(b)) continue; const w = tsize.get(a) * tsize.get(b);
-          for (let x = b; prev.get(x); x = prev.get(x)) { const k = ek(x, prev.get(x)); traffic.set(k, (traffic.get(k) || 0) + w); } }
-      });
-      // ранг: самый мелкий тип оставлен для троп нижних уровней (если типов больше одного)
-      const nTop = Math.max(1, ROAD_TYPES.length - 1), tmax = Math.max(1, ...traffic.values());
-      const rankOf = t => Math.min(nTop - 1, Math.floor((1 - t / tmax) * nTop));
+      const types = world.roadTypes, pass = c => c && !WATER.has(c.b);
+      const { towns, size } = placeTowns(ctx, pass);
+      towns.forEach(t => { nodeOf(t, this.ns).town = size.get(t); });
+      const { adj, roads } = connectTowns(ctx, towns, pass);
+      const traffic = countTraffic(towns, size, adj);
+      // ранг 0 — самый загруженный; самый мелкий тип оставлен для троп нижних уровней (если типов больше одного)
+      const nTop = Math.max(1, types.length - 1), tmax = Math.max(1, ...traffic.values());
+      const rankOf = tr => Math.min(nTop - 1, Math.floor((1 - tr / tmax) * nTop));
       const counts = new Array(nTop).fill(0);
       for (const [a, set] of adj) for (const b of set) {
-        if (ek(a, b) !== K(a.q, a.r) + '|' + K(b.q, b.r) && K(a.q, a.r) > K(b.q, b.r)) continue; // каждый отрезок один раз
-        const t = rankOf(traffic.get(ek(a, b)) || 0), d = dirW(TOP, [a.q, a.r], [b.q, b.r]), s = edgeSlot(TOP, a.q, a.r, d, kh), w = ROAD_TYPES[t].w;
-        addPort(node(a), d, s, w, 'both', t); addPort(node(b), (d + 3) % 6, s, w, 'both', t); counts[t]++;
+        if (K(a.q, a.r) > K(b.q, b.r)) continue;   // каждый отрезок один раз
+        const t = rankOf(traffic.get(segKey(a, b)) || 0), d = dirW(TOP, [a.q, a.r], [b.q, b.r]), s = edgeSlot(TOP, a.q, a.r, d, NS_KH.roads), w = types[t].w;
+        addPort(nodeOf(a, this.ns), d, s, w, 'both', t);
+        addPort(nodeOf(b, this.ns), (d + 3) % 6, s, w, 'both', t);
+        counts[t]++;
       }
-      const st = { поселений: towns.length, дорог: roads }; counts.forEach((n, t) => { st[ROAD_TYPES[t].name] = n; }); return st;
+      const st = { поселений: towns.length, дорог: roads };
+      counts.forEach((n, t) => { st[types[t].name] = n; });
+      return st;
     } },
 
   refine: { id: 'draft.roads', ns: 'roads', stage: 'draft', name: 'Дороги родителя → цепочки / полосы детей', params: [
@@ -64,26 +101,17 @@ export const roadRules = {
   paths: { id: 'draft.paths', ns: 'roads', stage: 'draft', name: 'Хутора и тропы к дорогам (внутри гекса)', params: [
       { key: 'rate', label: 'Частота, %', min: 0, max: 5, step: 0.1, value: 0.8 }, { key: 'maxLen', label: 'Макс. длина, клеток', min: 3, max: 30, step: 1, value: 12 }],
     apply(ctx) {
-      const ROAD_TYPES = world.roadTypes;
-      if (ctx.lvl < 1 || ROAD_TYPES.length < 2) return {}; // самый мелкий тип — только внизу; на 1 м хуторов нет
-      const kh = NS_KH.roads, t = ROAD_TYPES.length - 1, w = ROAD_TYPES[t].w;
-      const target = c => !!(c.data.roads && (c.data.roads.ports || c.data.roads.band));
-      const node = c => c.data[this.ns] || (c.data[this.ns] = { ports: [] });
+      const types = world.roadTypes;
+      if (ctx.lvl < 1 || types.length < 2) return {};   // самый мелкий тип — только внизу; на 1 м хуторов нет
+      const t = types.length - 1, isTarget = c => hasLine(c, 'roads'), dry = c => !isLakeOrSea(c);
       let n = 0;
       for (const c of ctx.cells) {
         const rate = BIOMES[c.b].hamletRate;
-        if (target(c) || isLakeOrSea(c) || rate == null || ctx.rand(c.q, c.r) >= ctx.p.rate / 100 * rate) continue;
-        const prev = new Map([[c, null]]), qu = [c]; let hit = null;
-        while (qu.length && !hit) { const x = qu.shift(); for (const [a, b] of DIRS) { const y = ctx.byKey.get(K(x.q + a, x.r + b)); if (!y || prev.has(y) || isLakeOrSea(y)) continue; prev.set(y, x); if (target(y)) { hit = y; break; } qu.push(y); } }
-        if (!hit) continue;
-        const path = []; for (let x = hit; x; x = prev.get(x)) path.unshift(x);
-        if (path.length - 1 > ctx.p.maxLen) continue;
-        node(path[0]).hamlet = true;
-        for (let i = 0; i < path.length - 1; i++) {
-          const a = path[i], b = path[i + 1], d = dirIndex([a.q, a.r], [b.q, b.r]), s = edgeSlot(ctx.lvl, a.q, a.r, d, kh);
-          addPort(node(a), d, s, w, 'both', t);
-          if (!(b.data.roads && b.data.roads.band)) addPort(node(b), (d + 3) % 6, s, w, 'both', t);
-        }
+        if (isTarget(c) || !dry(c) || rate == null || ctx.rand(c.q, c.r) >= ctx.p.rate / 100 * rate) continue;
+        const path = pathTo(c, ctx.nb, isTarget, dry);   // хутор → тропа по суше к ближайшей дороге
+        if (!path || path.length - 1 > ctx.p.maxLen) continue;
+        nodeOf(path[0], this.ns).hamlet = true;
+        portsAlong(ctx.lvl, path, this.ns, types[t].w, ['both', 'both'], t);
         n++;
       }
       return { хуторов: n };

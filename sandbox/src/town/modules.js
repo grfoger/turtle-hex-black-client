@@ -1,8 +1,7 @@
 // Библиотека кварталов: типы клеток 10 м, районы и ручные модули.
 // Модуль задаёт только 91 внутреннюю клетку квартала (100 м); 18 клеток на гранях (по 3 на грань — точки выхода)
 // решает ребро, поэтому модуль можно поворачивать (×6) и отражать (×2).
-import { toPx, hexNorm, DIRS, K, childRound } from '../core/hex.js';
-import { portXY } from '../features/linear.js';
+import { toPx, hexNorm, DIRS, K, childRound, portXY } from '../core/hex.js';
 
 // ---- типы клеток 10 м ----
 export const CELL = {

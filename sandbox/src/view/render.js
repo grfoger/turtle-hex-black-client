@@ -1,8 +1,8 @@
 // Отрисовка клеток и их содержимого в SVG-строки. Только читает данные тайлов.
-import { toPx } from '../core/hex.js';
+import { toPx, portXY } from '../core/hex.js';
 import { SIZE, world } from '../world/config.js';
 import { BIOMES } from '../world/biomes.js';
-import { portXY, isLakeOrSea } from '../features/linear.js';
+import { isLakeOrSea } from '../features/linear.js';
 import { getRules } from '../gen/engine.js';
 
 const ruleName = id => (getRules().find(r => r.id === id) || { name: id }).name;
@@ -15,19 +15,22 @@ const LINE_STYLE = {
   rivers: { color: '#1f6fd1', minW: () => 0.1, hideInWater: true },
   roads: { color: '#6b3d1f', minW: p => 0.06 + (p.t != null ? 0.05 * Math.max(0, world.roadTypes.length - 2 - p.t) : 0.02) }, // условная толщина по рангу
 };
+const f3 = v => v.toFixed(3);
+const dot = (x, y, r, fill, stroke, sw) => `<circle cx="${f3(x)}" cy="${f3(y)}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" pointer-events="none"/>`;
 // реки, дороги, поселения, родники: линия от точки стыковки на ребре к центру клетки
 export function linearSvg(cells, ox, oy, lvl) {
   let h = '';
   for (const [ns, st] of Object.entries(LINE_STYLE)) for (const c of cells) {
-    const nd = c.data[ns]; if (!nd || !nd.ports) continue;
-    const [cx, cy] = toPx(c.q, c.r);
-    for (const p of (st.hideInWater && isLakeOrSea(c)) ? [] : nd.ports) {
+    const nd = c.data[ns];
+    if (!nd || !nd.ports) continue;
+    const [cx, cy] = toPx(c.q, c.r), x2 = cx - ox, y2 = cy - oy;
+    if (!(st.hideInWater && isLakeOrSea(c))) for (const p of nd.ports) {
       const [x, y] = portXY(c.q, c.r, p.e, p.s, 1), w = Math.min(0.7, Math.max(st.minW(p), 2 * p.size / Math.pow(10, lvl)));
-      h += `<line x1="${(x - ox).toFixed(3)}" y1="${(y - oy).toFixed(3)}" x2="${(cx - ox).toFixed(3)}" y2="${(cy - oy).toFixed(3)}" stroke="${st.color}" stroke-width="${w.toFixed(3)}" stroke-linecap="round" pointer-events="none"/>`;
+      h += `<line x1="${f3(x - ox)}" y1="${f3(y - oy)}" x2="${f3(x2)}" y2="${f3(y2)}" stroke="${st.color}" stroke-width="${f3(w)}" stroke-linecap="round" pointer-events="none"/>`;
     }
-    if (nd.town) h += `<circle cx="${(cx - ox).toFixed(3)}" cy="${(cy - oy).toFixed(3)}" r="${0.15 + 0.1 * nd.town}" fill="#c0392b" stroke="#fff" stroke-width="0.08" pointer-events="none"/>`;
-    if (nd.hamlet) h += `<circle cx="${(cx - ox).toFixed(3)}" cy="${(cy - oy).toFixed(3)}" r="0.18" fill="#8a5a2b" stroke="#fff" stroke-width="0.06" pointer-events="none"/>`;
-    if (nd.spring) h += `<circle cx="${(cx - ox).toFixed(3)}" cy="${(cy - oy).toFixed(3)}" r="0.22" fill="#fff" stroke="#1f6fd1" stroke-width="0.08" pointer-events="none"/>`;
+    if (nd.town) h += dot(x2, y2, 0.15 + 0.1 * nd.town, '#c0392b', '#fff', 0.08);
+    if (nd.hamlet) h += dot(x2, y2, 0.18, '#8a5a2b', '#fff', 0.06);
+    if (nd.spring) h += dot(x2, y2, 0.22, '#fff', '#1f6fd1', 0.08);
   }
   return h;
 }
