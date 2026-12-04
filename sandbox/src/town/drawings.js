@@ -10,72 +10,126 @@ import { overlap, R10, tileCenter, edgeMid } from './geom.js';
 
 const EPS = 1e-6;
 export const PIECES = Object.fromEntries(pieces().filter(p => p.id === 'T' || p.id === 'L').map(p => [p.id, p]));
-// контур детали: точка внутри и запас до края
 const hexCenters = id => PIECES[id].cells.map(([q, r]) => tileCenter(q, r));
+// точка внутри детали; inside — внутри с запасом m до края (по 12 направлениям)
 export const inPiece = (id, x, y) => hexCenters(id).some(([cx, cy]) => hexNorm(x - cx, y - cy, R10) <= 1 + EPS);
 const RING = Array.from({ length: 12 }, (_, i) => [Math.cos(i * Math.PI / 6), Math.sin(i * Math.PI / 6)]);
 const inside = (id, p, m) => inPiece(id, p[0], p[1]) && RING.every(([a, b]) => inPiece(id, p[0] + a * m, p[1] + b * m));
+// места договора детали: p — середина ребра плитки, c — центр плитки
 export const slotsOf = id => PIECES[id].slots.map(s => ({ ...s, p: edgeMid(s.q, s.r, s.k), c: tileCenter(s.q, s.r) }));
 
 // ---- геометрия ----
-const segPoly = (A, B, w) => { const d = [B[0] - A[0], B[1] - A[1]], L = Math.hypot(...d), n = [-d[1] / L * w / 2, d[0] / L * w / 2];
-  return [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]]; };
+// полоса ширины w вдоль отрезка AB
+const segPoly = (A, B, w) => {
+  const d = [B[0] - A[0], B[1] - A[1]], L = Math.hypot(...d), n = [-d[1] / L * w / 2, d[0] / L * w / 2];
+  return [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]];
+};
 const hexPoly = ([x, y], r) => Array.from({ length: 6 }, (_, i) => [x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3)]);
-export const lerp = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+const lerp = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+const sorted = a => [...a].sort((x, y) => x - y);
 
-// ---- план детали ----
+// ---- план детали: улицы, площади, дворы, дома; всё занятое копится в obstacles — новый дом не должен их задевать ----
 function plan(id) {
-  const P = { id, streets: [], squares: [], courts: [], gardens: [], buildings: [], obstacles: [], features: [], notes: [] };
-  // улица: ломаная, ширина (хребет 5,2 м, переулок 3,5 м, проход 2,6 м)
-  P.street = (pts, w, kind = 'street') => { const s = { pts, w, kind }; P.streets.push(s);
+  const P = { id, streets: [], squares: [], courts: [], buildings: [], obstacles: [], features: [], notes: [] };
+  // улица: ломаная шириной w (хребет 5,2 м, переулок 3,5 м, проход 2,6 м); занимает полосы и шестиугольники на изломах
+  P.street = (pts, w, kind = 'street') => {
+    const s = { pts, w, kind };
+    P.streets.push(s);
     for (let i = 1; i < pts.length; i++) P.obstacles.push(segPoly(pts[i - 1], pts[i], w));
-    for (const p of pts) P.obstacles.push(hexPoly(p, w / 2)); return s; };
+    for (const p of pts) P.obstacles.push(hexPoly(p, w / 2));
+    return s;
+  };
   P.square = (poly, name) => { P.squares.push({ poly, name }); P.obstacles.push(poly); };
   P.court = (poly, name) => { P.courts.push({ poly, name }); P.obstacles.push(poly); };
-  // комната: прямоугольник в системе (k, at): u — вдоль, v — поперёк; front — сторона фасада ('v0' | 'v1') для обстановки
-  P.rect = (k, at, u, v) => { const f = frame(k, at); return { f, k, u: [...u].sort((a, b) => a - b), v: [...v].sort((a, b) => a - b),
-    poly: [f.P(Math.min(...u), Math.min(...v)), f.P(Math.max(...u), Math.min(...v)), f.P(Math.max(...u), Math.max(...v)), f.P(Math.min(...u), Math.max(...v))] }; };
-  P.fits = (poly, margin = 0.25) => { for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
-      for (let j = 0; j < n; j++) if (!inside(id, lerp(a, b, j / n), margin)) return false; }
-    return !P.obstacles.some(o => overlap(poly, o)); };
+  // комната: прямоугольник на решётке системы (k, at): u — вдоль, v — поперёк
+  P.rect = (k, at, u, v) => {
+    const f = frame(k, at), [u0, u1] = sorted(u), [v0, v1] = sorted(v);
+    return { f, k, u: [u0, u1], v: [v0, v1], poly: [f.P(u0, v0), f.P(u1, v0), f.P(u1, v1), f.P(u0, v1)] };
+  };
+  // помещается: контур (точки через 0,5 м) внутри детали с запасом margin и не задевает занятое
+  P.fits = (poly, margin = 0.25) => {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+      for (let j = 0; j < n; j++) if (!inside(id, lerp(a, b, j / n), margin)) return false;
+    }
+    return !P.obstacles.some(o => overlap(poly, o));
+  };
   // дом: комнаты [{ r, type, front }], двери [{ p, len?, arch? }]
-  P.house = (name, rooms, doors = [], opt = {}) => { const h = { name, rooms, doors, ...opt }; P.buildings.push(h); rooms.forEach(rm => P.obstacles.push(rm.r.poly)); return h; };
-  P.tryHouse = (name, rooms, doors, opt) => rooms.every(rm => P.fits(rm.r.poly, opt?.margin)) ? P.house(name, rooms, doors, opt) : null;
+  P.house = (name, rooms, doors = [], opt = {}) => {
+    const h = { name, rooms, doors, ...opt };
+    P.buildings.push(h);
+    for (const rm of rooms) P.obstacles.push(rm.r.poly);
+    return h;
+  };
   return P;
 }
-// середина стороны прямоугольника: side 'u0'|'u1'|'v0'|'v1', t — доля вдоль стороны
-export const sideAt = (r, side, t = 0.5) => { const { f } = r, [u0, u1] = r.u, [v0, v1] = r.v;
-  return side === 'v0' ? f.P(u0 + (u1 - u0) * t, v0) : side === 'v1' ? f.P(u0 + (u1 - u0) * t, v1) : side === 'u0' ? f.P(u0, v0 + (v1 - v0) * t) : f.P(u1, v0 + (v1 - v0) * t); };
+// точка на стороне прямоугольника: side 'u0'|'u1'|'v0'|'v1', t — доля вдоль стороны
+const sideAt = (r, side, t = 0.5) => {
+  const { f } = r, [u0, u1] = r.u, [v0, v1] = r.v, u = u0 + (u1 - u0) * t, v = v0 + (v1 - v0) * t;
+  return { v0: f.P(u, v0), v1: f.P(u, v1), u0: f.P(u0, v), u1: f.P(u1, v) }[side];
+};
 
 // ряд сплошной застройки вдоль фасадной линии v = v0 системы (k, at): участки идут по u от uFrom до uTo, вглубь в сторону s (±1).
 // specs берутся по кругу; последний участок добирает остаток фасада; не влез — сужается, мельчает по глубине, иначе шаг дальше.
 // spec: { w, d, prog: [[тип, доля глубины], …], door?: ширина входа, doorAt?, back?: false — без двери во двор, wing?: { w, d, type, at } }
 function row(P, name, k, at, v0, s, uFrom, uTo, specs, opt = {}) {
-  const f = frame(k, at), minW = Math.round((opt.minW || 4) / f.du), minD = Math.round((opt.minD || 3.5) / f.dv), out = [];
+  const f = frame(k, at), line = { P, name, k, at, v0, s, f };
+  const minW = Math.round((opt.minW || 4) / f.du), minD = Math.round((opt.minD || 3.5) / f.dv), out = [];
   let u = uFrom, i = 0, guard = 0;
   while (uTo - u >= minW && guard++ < 400) {
-    const sp = specs[i % specs.length], rest = uTo - u; let W0 = Math.round(sp.w / f.du);
-    if (rest - W0 < minW) W0 = rest; W0 = Math.min(W0, rest);
-    let placed = null;
-    for (let W = W0; W >= minW && !placed; W--) for (let D = Math.round(sp.d / f.dv); D >= minD && !placed; D--) placed = build(P, name, sp, k, at, v0, s, u, W, D, f);
-    if (placed) { out.push(placed); u += placed.W; i++; } else u += 1;
+    const sp = specs[i % specs.length], rest = uTo - u;
+    let W0 = Math.min(Math.round(sp.w / f.du), rest);
+    if (rest - W0 < minW) W0 = rest; // остаток не вместит ещё участок — отдаём его этому
+    let house = null;
+    for (let W = W0; W >= minW && !house; W--)
+      for (let D = Math.round(sp.d / f.dv); D >= minD && !house; D--) house = build(line, sp, u, W, D);
+    if (house) { out.push(house); u += house.W; i++; } else u += 1;
   }
   return out;
 }
-function build(P, name, sp, k, at, v0, s, u, W, D, f) {
-  const rooms = []; let vv = v0, acc = 0;
-  for (let j = 0; j < sp.prog.length; j++) { const [type, frac] = sp.prog[j], last = j === sp.prog.length - 1;
-    const dd = last ? D - acc : Math.max(Math.round(3 / f.dv), Math.round(D * frac)); if (dd < Math.round(2.5 / f.dv)) return null; acc += dd;
-    rooms.push({ r: P.rect(k, at, [u, u + W], [vv, vv + s * dd]), type, front: s > 0 ? 'v0' : 'v1' }); vv += s * dd; }
-  if (!rooms.every(rm => P.fits(rm.r.poly))) return null;
-  const fs = s > 0 ? 'v0' : 'v1', bs = s > 0 ? 'v1' : 'v0', doors = [{ p: sideAt(rooms[0].r, fs, sp.doorAt ?? 0.5), len: sp.door || 1 }];
-  for (let j = 1; j < rooms.length; j++) doors.push({ p: sideAt(rooms[j].r, fs, 0.25) });
-  const lastR = rooms[rooms.length - 1].r; let wing = null;
-  if (sp.wing) { const ww = Math.round(sp.wing.w / f.du), wu = sp.wing.at === 'end' ? [u + W - ww, u + W] : [u, u + ww];
-    for (let d2 = Math.round(sp.wing.d / f.dv); d2 >= Math.round(3 / f.dv) && !wing; d2--) { const r = P.rect(k, at, wu, [vv, vv + s * d2]); if (P.fits(r.poly)) wing = { r, type: sp.wing.type, front: fs }; } }
-  if (wing) { rooms.push(wing); doors.push({ p: sideAt(wing.r, fs, 0.5) }); doors.push({ p: sideAt(lastR, bs, wing.r.u[0] === u ? 0.82 : 0.18) }); }
-  else if (sp.back !== false) doors.push({ p: sideAt(lastR, bs, 0.5) });
-  const h = P.house(sp.name || name, rooms, doors, { street: name }); h.W = W; return h;
+// комнаты участка одна за другой вглубь по долям prog; null — какая-то вышла мельче 2,5 м
+function stackRooms({ P, k, at, v0, s, f }, sp, u, W, D) {
+  const rooms = [], front = s > 0 ? 'v0' : 'v1';
+  let v = v0, acc = 0;
+  for (const [j, [type, frac]] of sp.prog.entries()) {
+    const dd = j === sp.prog.length - 1 ? D - acc : Math.max(Math.round(3 / f.dv), Math.round(D * frac));
+    if (dd < Math.round(2.5 / f.dv)) return null;
+    acc += dd;
+    rooms.push({ r: P.rect(k, at, [u, u + W], [v, v + s * dd]), type, front });
+    v += s * dd;
+  }
+  return rooms;
+}
+// крыло во двор за последней комнатой (с начала или с конца участка): самое глубокое, какое помещается
+function wingOf({ P, k, at, v0, s, f }, sp, u, W, D) {
+  const ww = Math.round(sp.wing.w / f.du), wu = sp.wing.at === 'end' ? [u + W - ww, u + W] : [u, u + ww], v = v0 + s * D;
+  for (let d = Math.round(sp.wing.d / f.dv); d >= Math.round(3 / f.dv); d--) {
+    const r = P.rect(k, at, wu, [v, v + s * d]);
+    if (P.fits(r.poly)) return { r, type: sp.wing.type, front: s > 0 ? 'v0' : 'v1' };
+  }
+  return null;
+}
+// участок W×D шагов решётки у u: комнаты, вход с улицы, двери между комнатами, крыло и выход во двор
+function build(line, sp, u, W, D) {
+  const rooms = stackRooms(line, sp, u, W, D);
+  if (!rooms || !rooms.every(rm => line.P.fits(rm.r.poly))) return null;
+  const fs = line.s > 0 ? 'v0' : 'v1', bs = line.s > 0 ? 'v1' : 'v0', lastR = rooms[rooms.length - 1].r;
+  const doors = [{ p: sideAt(rooms[0].r, fs, sp.doorAt ?? 0.5), len: sp.door || 1 }];
+  for (const rm of rooms.slice(1)) doors.push({ p: sideAt(rm.r, fs, 0.25) });
+  const wing = sp.wing ? wingOf(line, sp, u, W, D) : null;
+  if (wing) {
+    rooms.push(wing);
+    doors.push({ p: sideAt(wing.r, fs, 0.5) }, { p: sideAt(lastR, bs, wing.r.u[0] === u ? 0.82 : 0.18) }); // в крыло и во двор мимо крыла
+  } else if (sp.back !== false) doors.push({ p: sideAt(lastR, bs, 0.5) });
+  const h = line.P.house(sp.name || line.name, rooms, doors, { street: line.name });
+  h.W = W;
+  return h;
+}
+// половина блока: левая как задана, правая — зеркально по x (угол 30°·k → 30°·(18 − k), сторона v — наоборот)
+function half(P, left) {
+  const pt = ([x, y]) => [left ? x : -x, y], V = v => left ? v : -v;
+  const R = (name, k, at, v0, s, u0, u1, specs, opt) => row(P, name, left ? k : (18 - k) % 12, pt(at), V(v0), V(s), u0, u1, specs, opt);
+  return { pt, R };
 }
 
 // ======================= БЛОК (прямоугольник 35 гексов, ~60×50 м) =======================
@@ -84,14 +138,13 @@ function build(P, name, sp, k, at, v0, s, u, W, D, f) {
 // Остальные места — переулки: закоулок с двором и домиками (с проходом сбоку), ворота постоялого двора (с задними
 // воротами), переулки снизу насквозь к косым улицам. Застройка — участки «бург»: узкий фасад, лавка или мастерская
 // спереди, кухня и спальня вглубь, крыло во двор; во дворах — домики бедноты, конюшни, кузница.
-export function blockPlan() {
+function blockPlan() {
   const P = plan('T');
   P.street([[0, -55], [0, -5]], 5.2);
   P.square(hexPoly([0, -31], 4.5), 'Площадь у колодца');
   P.features.push({ type: 'well', p: [0, -31] });
   for (const L of [true, false]) {               // левая половина и её зеркало (правая) с другой «программой»
-    const X = x => L ? x : -x, KK = k => L ? k : (18 - k) % 12, V = v => L ? v : -v, pt = ([x, y]) => [X(x), y];
-    const R = (name, k, at, v0, s, u0, u1, specs, opt) => row(P, name, KK(k), pt(at), V(v0), V(s), u0, u1, specs, opt);
+    const { pt, R } = half(P, L);
     // косая улица (хребет) и переулки
     P.street([pt([-30.31, -17.5]), pt([-25.98, -15]), pt([0, -30])], 5.2);
     P.street([pt([-17.32, -55]), pt([-17.32, -44.5])], 3.46, 'lane');
@@ -132,7 +185,7 @@ export function blockPlan() {
 // (x = −43,3) до середины нижнего косого ребра; от нижнего места блока (B.l3) — короткий въезд к ней.
 // Остальные места: верхнее у вершины — переулок к средней улице; нижнее у вершины и нижнее у основания — тупички
 // во дворики; место B.l1 со стороны блока — проход между домами во двор.
-export function wingPlan() {
+function wingPlan() {
   const P = plan('L');
   P.street([[-30.31, -17.5], [-34.64, -20], [-38.97, -22.5]], 5.2);             // T.l3 → СЗ0 (продолжение косой улицы)
   P.street([[-34.64, -20], [-43.3, -15], [-43.3, 25], [-47.63, 27.5]], 5.2);     // средняя улица → ЮЗ0
@@ -165,7 +218,7 @@ export function wingPlan() {
 // светового двора), вокруг него кольцо переулков 3,5 м. Улицы хребта главной ширины только подходят к кольцу:
 // сверху и снизу (середины длинных сторон) и сбоку (нижние места коротких сторон). Верхние боковые места —
 // переулки к кольцу; остальные места — по желанию, здесь там дома.
-export function block2Plan() {
+function block2Plan() {
   const P = plan('T'), RX = 12.12, RT = -43.5, RB = -13.5, W = 3.46;
   P.street([[-RX, RT], [RX, RT], [RX, RB], [-RX, RB], [-RX, RT]], W, 'lane');        // кольцо
   P.street([[0, -55], [0, RT]], 5.2); P.street([[0, RB], [0, -5]], 5.2);              // хребет сверху и снизу
@@ -177,8 +230,7 @@ export function block2Plan() {
   row(P, 'Квартал, юг', 0, [0, -13], -5, -1, -12, 12, [
     { w: 7, d: 7.5, prog: [['bakery', 0.6], ['store', 0.4]], door: 1.5, name: 'Пекарня' }, { w: 6.9, d: 7.5, prog: [['dwelling', 0.55], ['bedroom', 0.45]], name: 'Дом' }, { w: 7, d: 7.5, prog: [['shop', 0.55], ['kitchen', 0.45]], door: 2, name: 'Лавка' }]);
   for (const L of [true, false]) {
-    const X = x => L ? x : -x, KK = k => L ? k : (18 - k) % 12, V = v => L ? v : -v, pt = ([x, y]) => [X(x), y];
-    const R = (name, k, at, v0, s, u0, u1, specs, opt) => row(P, name, KK(k), pt(at), V(v0), V(s), u0, u1, specs, opt);
+    const { pt, R } = half(P, L);
     // боковая улица хребта: от места к кольцу (у кольца уже)
     P.street([pt([-30.31, -17.5]), pt([-25.98, -15]), pt([-17.32, -20])], 5.2); P.street([pt([-17.32, -20]), pt([-RX, -20])], 3.46);
     P.street([pt([-30.31, -37.5]), pt([-25.98, -35]), pt([-RX, -35])], 2.6, 'passage');      // переулок от верхнего бокового места
@@ -210,7 +262,7 @@ export function block2Plan() {
 
 // ======================= КРЫЛО, рисунок 2: звезда улиц к площадке =======================
 // Все места крыла сходятся лучами к маленькой площадке с колодцем посреди крыла; дома стоят клиньями между лучами.
-export function wing2Plan() {
+function wing2Plan() {
   const P = plan('L'), C = [-41.57, 8];
   P.square(hexPoly(C, 5), 'Площадка у колодца'); P.features.push({ type: 'well', p: C });
   P.street([[-30.31, -17.5], [-34.64, -20], [-38.97, -22.5]], 5.2);                 // хребет: косая улица блока насквозь
@@ -247,17 +299,17 @@ const ALLEY = [L(4.5, ['dwelling', 'bedroom'], 'Домишко'), L(5.5, ['dwell
 // и пересекает главную на рыночной площади. Проулок от верхнего левого места спускается к поперечной, в него
 // упирается переулок от левого бокового места; от правого бокового — переулок к главной, в него выходит проулок
 // от верхнего правого места; от нижнего левого — проулок к поперечной. Нижнее правое место закрыто домами.
-export function block3Plan() {
+function block3Plan() {
   const P = plan('T');
   const streets = [
-    ({ name: 'Главная улица', rank: 0, w: 5.2, depth: 10.5, lotsL: SHOPS, lotsR: SHOPS2, pts: [[0, -55], [0, -38], [1.2, -18], [0, -9], [0, -5]] }),
-    ({ name: 'Поперечная улица', rank: 1, w: 5.2, depth: 9, depthL: 13, lotsL: LANE, lotsR: CRAFT, pts: [[-30.31, -17.5], [-27.7, -16], [27.7, -16], [30.31, -17.5]] }),
-    ({ name: 'Переулок к главной', rank: 2, w: 3, depth: 8.5, lots: CRAFT, pts: [[30.31, -37.5], [27.7, -36], [17.32, -36], [0, -37.5]] }),
-    ({ name: 'Переулок', rank: 2, w: 3, depth: 8.5, lots: LANE, pts: [[-30.31, -37.5], [-27.7, -36], [-17.32, -34]] }),
-    ({ name: 'Верхний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-17.32, -55], [-17.32, -34], [-15.5, -16]] }),
-    ({ name: 'Правый проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[17.32, -55], [17.32, -36]] }),
-    ({ name: 'Нижний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-17.32, -5], [-17.32, -9], [-15.5, -16]] }),
-  ].map(s => ({ ...s, straight: true })).map(s => street(s));
+    { name: 'Главная улица', rank: 0, w: 5.2, depth: 10.5, lotsL: SHOPS, lotsR: SHOPS2, pts: [[0, -55], [0, -38], [1.2, -18], [0, -9], [0, -5]] },
+    { name: 'Поперечная улица', rank: 1, w: 5.2, depth: 9, depthL: 13, lotsL: LANE, lotsR: CRAFT, pts: [[-30.31, -17.5], [-27.7, -16], [27.7, -16], [30.31, -17.5]] },
+    { name: 'Переулок к главной', rank: 2, w: 3, depth: 8.5, lots: CRAFT, pts: [[30.31, -37.5], [27.7, -36], [17.32, -36], [0, -37.5]] },
+    { name: 'Переулок', rank: 2, w: 3, depth: 8.5, lots: LANE, pts: [[-30.31, -37.5], [-27.7, -36], [-17.32, -34]] },
+    { name: 'Верхний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-17.32, -55], [-17.32, -34], [-15.5, -16]] },
+    { name: 'Правый проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[17.32, -55], [17.32, -36]] },
+    { name: 'Нижний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-17.32, -5], [-17.32, -9], [-15.5, -16]] },
+  ].map(s => street({ ...s, straight: true }));
   const squares = [{ name: 'Рыночная площадь', poly: [[-6.5, -21], [7.5, -21], [7.5, -11.5], [-6.5, -11.5]] }];
   P.streets.push(...streets); P.squares.push(...squares);
   P.features.push({ type: 'well', p: [4.6, -19] });
@@ -267,16 +319,16 @@ export function block3Plan() {
 // Крыло 3: косая улица блока проходит верхний угол насквозь; нижняя улица с изломом идёт от нижнего места основания
 // к середине нижнего ребра; их связывает средняя улица вдоль крыла. К площадке с колодцем на ней сходятся
 // проулки от вершины и от среднего места основания; от верхнего ребра — проулок к ней же выше. Нижнее место закрыто.
-export function wing3Plan() {
+function wing3Plan() {
   const P = plan('L');
   const streets = [
-    ({ name: 'Косая улица', rank: 0, w: 5.2, depth: 10, lots: SHOPS, pts: [[-30.31, -17.5], [-38.97, -22.5]] }),
-    ({ name: 'Нижняя улица', rank: 0, w: 5.2, depth: 9, depthR: 13, lotsL: SHOPS2, lotsR: LANE, pts: [[-30.31, 32.5], [-32.9, 31], [-45.03, 26], [-47.63, 27.5]] }),
-    ({ name: 'Средняя улица', rank: 1, w: 4, depth: 11, lotsL: CRAFT, lotsR: LANE, pts: [[-34.64, -20], [-39.5, 8.5], [-39, 27.5]] }),
-    ({ name: 'Верхний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-47.63, -7.5], [-45.03, -6], [-37.5, -4]] }),
-    ({ name: 'Проулок от вершины', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-56.29, 12.5], [-53.69, 11], [-42.5, 8.5]] }),
-    ({ name: 'Проулок от основания', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-30.31, 12.5], [-32.91, 11], [-36.5, 9.5]] }),
-  ].map(s => ({ ...s, straight: true })).map(s => street(s));
+    { name: 'Косая улица', rank: 0, w: 5.2, depth: 10, lots: SHOPS, pts: [[-30.31, -17.5], [-38.97, -22.5]] },
+    { name: 'Нижняя улица', rank: 0, w: 5.2, depth: 9, depthR: 13, lotsL: SHOPS2, lotsR: LANE, pts: [[-30.31, 32.5], [-32.9, 31], [-45.03, 26], [-47.63, 27.5]] },
+    { name: 'Средняя улица', rank: 1, w: 4, depth: 11, lotsL: CRAFT, lotsR: LANE, pts: [[-34.64, -20], [-39.5, 8.5], [-39, 27.5]] },
+    { name: 'Верхний проулок', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-47.63, -7.5], [-45.03, -6], [-37.5, -4]] },
+    { name: 'Проулок от вершины', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-56.29, 12.5], [-53.69, 11], [-42.5, 8.5]] },
+    { name: 'Проулок от основания', rank: 3, w: 2.2, depth: 7.5, lots: ALLEY, pts: [[-30.31, 12.5], [-32.91, 11], [-36.5, 9.5]] },
+  ].map(s => street({ ...s, straight: true }));
   const squares = [{ name: 'Площадка у колодца', poly: [[-43, 5.5], [-36, 5.5], [-36, 11.5], [-43, 11.5]] }];
   P.streets.push(...streets); P.squares.push(...squares);
   P.features.push({ type: 'well', p: [-41.2, 7.4] });

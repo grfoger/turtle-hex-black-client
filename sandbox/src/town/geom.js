@@ -7,6 +7,12 @@ export const NB = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];    // с
 export const tileCenter = (q, r) => toPx(q, r, R10);
 // середина ребра k плитки (q, r)
 export const edgeMid = (q, r, k) => { const c = tileCenter(q, r), a = Math.PI / 3 * k + Math.PI / 6; return [c[0] + 5 * Math.cos(a), c[1] + 5 * Math.sin(a)]; };
+// 4 детали квартала (parcity) при повороте 60°·rk и зеркале m: [деталь, матрица SVG [a, b, c, d, e, f]] от центра квартала.
+// T, B — верхний и нижний блоки (B — это T на 50 м ниже), L, R — крылья (R — зеркало L).
+export function quarterPieces(rk, m) {
+  const th = rk * Math.PI / 3, sx = m ? -1 : 1, a = sx * Math.cos(th), b = Math.sin(th), c = -sx * Math.sin(th), d = Math.cos(th);
+  return [['T', [a, b, c, d, 0, 0]], ['B', [a, b, c, d, c * 50, d * 50]], ['L', [a, b, c, d, 0, 0]], ['R', [-a, -b, c, d, 0, 0]]];
+}
 
 // ---- векторы ----
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
