@@ -147,12 +147,14 @@ function splitRooms(poly, F0, ey, types, piece) {
     if (!ps.length) return;
     rooms.push({ type: types[Math.min(j, types.length - 1)], polys: ps.sort((x, y) => Math.abs(area(y)) - Math.abs(area(x))), d0: a, d1: b });
   });
-  return rooms.filter((rm, j, all) => {
-    if (!j || (polyArea(rm.polys) >= 4 && thickness(rm.polys[0]) >= 2)) return true;
-    all[j - 1].polys.push(...rm.polys);
-    all[j - 1].d1 = rm.d1;
-    return false;
-  });
+  // сливаем в последнюю оставшуюся комнату (а не в соседнюю по списку: та могла уже слиться сама)
+  const kept = [];
+  for (const rm of rooms) {
+    const last = kept[kept.length - 1];
+    if (last && (polyArea(rm.polys) < 4 || thickness(rm.polys[0]) < 2)) { last.polys.push(...rm.polys); last.d1 = rm.d1; }
+    else kept.push(rm);
+  }
+  return kept;
 }
 // Дом на участке улицы S: сторона side (±1), от s вдоль улицы, фасад W, глубина D, sp — описание участка. null — не встал
 function placeHouse(site, S, side, s, W, D, sp) {
