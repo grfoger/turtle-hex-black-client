@@ -1,6 +1,6 @@
 // Редактор паркета квартала: 100 гексов 10 м, каждый — в группе целиком или ровно половинкой (разрез через противоположные вершины).
 // Проверки: площади групп, острые углы (60°), связность групп, незанятые гексы. Раскладка — в localStorage и в JSON-файл.
-import { CHILD_OFFSETS } from '../core/hex.js';
+import { CHILD_OFFSETS } from '../../core/hex.js';
 
 const $ = id => document.getElementById(id), svg = $('svg'), S3 = Math.sqrt(3);
 const toPx = (q, r) => [1.5 * q, S3 * (r + q / 2)], hexNorm = (x, y, s) => Math.max(Math.abs(y) / (s * S3 / 2), (S3 * Math.abs(x) + Math.abs(y)) / (s * S3));

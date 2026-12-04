@@ -1,11 +1,11 @@
 // Просмотр города из плиток 10 м: улицы-брусчатка, дома с комнатами и мебелью, дворы; стены и двери — по клеткам 1 м (walls.js).
-import { hexPts, childRound } from '../core/hex.js';
-import { setSeed, rngFrom, strHash } from '../core/random.js';
-import { town } from './town.js';
-import { buildMap } from './walls.js';
-import { ROOM } from './flower.js';
-import { patterns, cobbles, dSeg, barrel, crate, sack, furnish } from './paint.js';
-import { R10, NB, tileCenter, edgeMid, buildTiles } from './tiles.js';
+import { hexPts, childRound } from '../../core/hex.js';
+import { setSeed, rngFrom, strHash } from '../../core/random.js';
+import { town } from '../town.js';
+import { buildMap } from '../walls.js';
+import { patterns, cobbles, barrel, crate, sack, furnish, ROOM } from '../paint.js';
+import { buildTiles } from './tiles.js';
+import { dSeg, R10, NB, tileCenter, edgeMid } from '../geom.js';
 
 const $ = id => document.getElementById(id), svg = $('svg'), f2 = v => v.toFixed(3), P2 = p => f2(p[0]) + ',' + f2(p[1]);
 let X = null, map = null, vb = null;

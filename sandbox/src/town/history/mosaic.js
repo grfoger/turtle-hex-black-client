@@ -2,11 +2,10 @@
 // Улицы живут ВНУТРИ модулей (как дороги на плитках Каркассона): идут прямо через центры гексов 10 м,
 // а где улица пересекает границу двух модулей — на этом единичном ребре договор S.
 // Договор на каждом единичном ребре границы модуля: S — улица поперёк, H — полуулица вдоль (необязательная), W — глухо, O — открыто.
-import { CHILD_OFFSETS, childRound, portXY } from '../core/hex.js';
-import { rngFrom, strHash } from '../core/random.js';
-import { edgeStreets } from './town.js';
-import { QR } from './quarter.js';
-import { R10, NB, tileCenter } from './tiles.js';
+import { CHILD_OFFSETS, childRound, portXY } from '../../core/hex.js';
+import { rngFrom, strHash } from '../../core/random.js';
+import { edgeStreets } from '../town.js';
+import { QR, R10, NB, tileCenter } from '../geom.js';
 
 const K = (q, r) => q + ',' + r, KE = [0, 5, 4, 3, 2, 1];
 const rot = ([q, r]) => [-r, q + r], mir = ([q, r]) => [-q, r + q];

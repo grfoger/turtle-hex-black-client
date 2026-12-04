@@ -2,10 +2,11 @@
 // Механизм один для любой эпохи; облик задаёт СТИЛЬ (данные): ширина улиц, каталог участков, правила застройки.
 // Шаги: каждая клетка 1 м относится к ближайшей стороне ближайшей улицы (полосы двух улиц встречаются посередине блока);
 // полоса режется на участки подряд вдоль улицы (одномерная задача — без остатков); на участке ставятся дом и постройки.
-import { hexNorm } from '../core/hex.js';
-import { rngFrom, strHash } from '../core/random.js';
-import { buildQuarterPlan, QR, inPoly } from './quarter.js';
-import { px, cellAt, frame, rectPoly } from './walls.js';
+import { hexNorm } from '../../core/hex.js';
+import { rngFrom, strHash } from '../../core/random.js';
+import { buildQuarterPlan } from './quarter.js';
+import { px, cellAt, frame, rectPoly } from '../walls.js';
+import { QR, inPoly } from '../geom.js';
 
 // ---- стили поселений (данные) ----
 // streetW — ширина улиц по типу ('=' главная, '.' улица, ',' переулок); lots — каталог ширин фасада [от, до] и вес;

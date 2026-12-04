@@ -1,13 +1,10 @@
 // Просмотр рисунка детали: улицы, дворы, дома с комнатами и обстановкой, стены/двери/окна на клетках 1 м, проверки.
 import { hexPts } from '../core/hex.js';
-import { rngFrom, strHash } from '../core/random.js';
 import { S, buildMap, cellAt } from './walls.js';
-import { inPoly } from './quarter.js';
-import { patterns, cobbles, dSeg, barrel, crate, furnish } from './paint.js';
-import { ROOM } from './flower.js';
-import { R10, tileCenter } from './tiles.js';
+import { patterns, ROOM } from './paint.js';
 import { PIECES, PLANS, inPiece, slotsOf } from './drawings.js';
 import { renderDrawing } from './drawing-svg.js';
+import { inPoly, dSeg, R10, tileCenter } from './geom.js';
 
 const $ = id => document.getElementById(id), svg = $('svg');
 const f2 = v => v.toFixed(3), P2 = p => f2(p[0]) + ',' + f2(p[1]), pts = poly => poly.map(P2).join(' ');

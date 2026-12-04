@@ -5,7 +5,6 @@ import { renderDrawing } from '@sandbox/town/drawing-svg.js'
 import { patterns } from '@sandbox/town/paint.js'
 
 export type DrawingKey = 'block' | 'block2' | 'block3' | 'wing' | 'wing2' | 'wing3'
-export const DRAWINGS: DrawingKey[] = ['block', 'block2', 'block3', 'wing', 'wing2', 'wing3']
 export const LOD_PPM = { low: 3, high: 12, tactical: 36 } as const   // пикселей на метр
 export type Lod = keyof typeof LOD_PPM
 

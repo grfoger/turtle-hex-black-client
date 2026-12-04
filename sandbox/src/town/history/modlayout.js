@@ -2,9 +2,9 @@
 // Улица может пересечь границу только там, где порты двух соседей совпадают на одном ребре.
 // Правила форм: заполнители — без улицы или прямая насквозь; ромб/параллелограмм — 1–3 выхода не на соседних сторонах;
 // цветок — 0–2 выхода не на соседних сторонах. Подбор: отжиг по набору включённых связей между модулями.
-import { rngFrom, strHash } from '../core/random.js';
+import { rngFrom, strHash } from '../../core/random.js';
 import { buildMosaic } from './mosaic.js';
-import { NB, tileCenter, edgeMid } from './tiles.js';
+import { NB, edgeMid } from '../geom.js';
 
 const K = (q, r) => q + ',' + r, ek = (c, d) => K(c.q, c.r) + '|' + d;
 const adjDir = (a, b) => Math.min(Math.abs(a - b), 6 - Math.abs(a - b)) === 1;

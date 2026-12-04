@@ -1,8 +1,9 @@
 // Просмотр города: SVG, масштаб колесом, сдвиг перетаскиванием, клик — сведения о квартале.
-import { DIRS, K, toPx, hexPts, childRound, parentOf } from '../core/hex.js';
-import { setSeed } from '../core/random.js';
-import { CELL, DISTRICTS, MODULES, EDGE, isInterior } from './modules.js';
-import { town, buildTown, districtOf } from './town.js';
+import { DIRS, K, toPx, hexPts, childRound, parentOf } from '../../core/hex.js';
+import { setSeed } from '../../core/random.js';
+import { CELL, MODULES, EDGE } from './modules.js';
+import { town, DISTRICTS } from '../town.js';
+import { buildTown } from './cell-town.js';
 
 const $ = id => document.getElementById(id), svg = $('svg');
 let T = null, sel = null, view = { cx: 0, cy: 0, w: 160 };

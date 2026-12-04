@@ -3,7 +3,7 @@
 import { setSeed } from '@sandbox/core/random.js'
 import { town } from '@sandbox/town/town.js'
 import { buildParCity } from '@sandbox/town/parcity.js'
-import { tileCenter } from '@sandbox/town/tiles.js'
+import { tileCenter } from '@sandbox/town/geom.js'
 import type { DrawingKey } from './cityTextures'
 
 export interface PiecePlacement { key: DrawingKey; matrix: [number, number, number, number, number, number]; quarter: [number, number] }

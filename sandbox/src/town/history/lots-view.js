@@ -1,10 +1,10 @@
 // Просмотр: квартал, разрезанный на участки вдоль улиц, и застройка по правилам стиля.
-import { DIRS, hexPts } from '../core/hex.js';
-import { setSeed } from '../core/random.js';
-import { town } from './town.js';
-import { QR } from './quarter.js';
-import { S } from './walls.js';
+import { DIRS, hexPts } from '../../core/hex.js';
+import { setSeed } from '../../core/random.js';
+import { town } from '../town.js';
+import { S } from '../walls.js';
 import { STYLES, buildLots } from './lots.js';
+import { QR } from '../geom.js';
 
 const $ = id => document.getElementById(id), svg = $('svg');
 const f = v => v.toFixed(2);

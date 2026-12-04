@@ -41,9 +41,9 @@
 import { setSeed } from './src/core/random.js';
 import { town } from './src/town/town.js';
 import { buildParCity, pieces } from './src/town/parcity.js';
-import { R10, NB, tileCenter, edgeMid } from './src/town/tiles.js';
 import { patterns } from './src/town/paint.js';
 import { renderDrawing } from './src/town/drawing-svg.js';
+import { R10, NB, tileCenter, edgeMid } from './src/town/geom.js';
 const $ = id => document.getElementById(id), f = v => v.toFixed(2);
 // рисунки деталей: каждый рисуется один раз (в своих координатах), в квартал ставится ссылкой с поворотом и зеркалом
 let ART = null;

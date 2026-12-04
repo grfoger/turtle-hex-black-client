@@ -10,9 +10,9 @@
 <script type="module">
 import { setSeed } from '../src/core/random.js';
 import { town } from '../src/town/town.js';
-import { SHAPES } from '../src/town/mosaic.js';
-import { buildModLayout } from '../src/town/modlayout.js';
-import { R10, NB, tileCenter } from '../src/town/tiles.js';
+import { SHAPES } from '../src/town/history/mosaic.js';
+import { buildModLayout } from '../src/town/history/modlayout.js';
+import { R10, NB, tileCenter } from '../src/town/geom.js';
 const $ = id => document.getElementById(id), f = v => v.toFixed(2), COL = Object.fromEntries(SHAPES.map(s => [s.id, s.color]));
 function draw() {
   setSeed(1); town.R = 4; const X = buildModLayout(+$('q').value, +$('r').value, +$('seed').value || 1), C = X.center;

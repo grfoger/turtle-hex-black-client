@@ -1,5 +1,13 @@
 // Общая отрисовка в стиле «настольная игра»: узоры полов, брусчатка, обстановка комнат. Чистые функции → SVG-строки.
 import { rngFrom, strHash } from '../core/random.js';
+
+// типы помещений: название и узор пола
+export const ROOM = {
+  shop: { name: 'Лавка', floor: 'plank' }, dwelling: { name: 'Горница', floor: 'plank' }, kitchen: { name: 'Кухня', floor: 'tile' },
+  workshop: { name: 'Мастерская', floor: 'stone' }, bakery: { name: 'Пекарня', floor: 'tile' }, bedroom: { name: 'Спальня', floor: 'plank' },
+  tavern: { name: 'Зал таверны', floor: 'plank' }, store: { name: 'Кладовая', floor: 'stone' }, hall: { name: 'Зал гильдии', floor: 'tile' },
+  stable: { name: 'Конюшня', floor: 'stone' }, market: { name: 'Крытый рынок', floor: 'stone' },
+};
 const f2 = v => v.toFixed(3);
 
 // ---------- узоры полов (поворачиваются вместе с домом) ----------
@@ -38,7 +46,6 @@ export function cobbles(isStreet, tone, [x0, y0, x1, y1] = [-16, -16, 16, 16]) {
   }
   return s;
 }
-export const dSeg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 
 // ---------- обстановка: рисуем в системе комнаты (x — вдоль фасада, y — вглубь от улицы) ----------
 export const R = (x, y, w, h, fill, ex = '') => `<rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" fill="${fill}" ${ex}/>`;

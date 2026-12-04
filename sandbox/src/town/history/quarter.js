@@ -1,13 +1,13 @@
 // Векторный план квартала 100 м: улицы от выходов на гранях, площадь, переулки, дома-прямоугольники под углом 30°·k.
 // Всё в глобальных метрах; центры клеток 10 м и 1 м совпадают с узлами решётки, поэтому стены домов ложатся на «удобные» прямые.
 // Улицы на гранях решает town.js (edgeStreets) — стыки с соседними кварталами сходятся так же, как в клеточном прототипе.
-import { DIRS, toPx, hexNorm, portXY } from '../core/hex.js';
-import { hash, rngFrom, strHash } from '../core/random.js';
-import { districtOf, edgeStreets } from './town.js';
-import { frame, rectPoly, px, cellAt } from './walls.js';
+import { DIRS, toPx, hexNorm, portXY } from '../../core/hex.js';
+import { hash, rngFrom, strHash } from '../../core/random.js';
+import { districtOf, edgeStreets } from '../town.js';
+import { frame, rectPoly, px, cellAt } from '../walls.js';
+import { QR, overlap } from '../geom.js';
 
 const NS = strHash('quarter');
-export const QR = 100 / Math.sqrt(3);          // радиус квартала, м (центры кварталов через 100 м)
 export const WIDTH = { '=': 6, '.': 4, ',': 2 }; // ширина улиц, м
 
 // районы: площадь в середине, отступ домов от улицы, фасад и глубина домов (м), разрывы между домами, переулки, перегородки
@@ -24,22 +24,6 @@ export const VDIST = {
 
 // ---- геометрия ----
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
-export function overlap(P, Q) { // выпуклые многоугольники пересекаются (касание не считается)
-  for (const poly of [P, Q]) for (let i = 0; i < poly.length; i++) {
-    const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length], n = [y1 - y2, x2 - x1], e = 0.02 * Math.hypot(...n);
-    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
-    for (const p of P) { const t = dot(p, n); a = Math.min(a, t); b = Math.max(b, t); }
-    for (const p of Q) { const t = dot(p, n); c = Math.min(c, t); d = Math.max(d, t); }
-    if (b <= c + e || d <= a + e) return false;
-  }
-  return true;
-}
-export function inPoly(p, poly) { // точка внутри выпуклого многоугольника (или на границе)
-  let sgn = 0;
-  for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    if (Math.abs(c) < 1e-9) continue; const s = Math.sign(c); if (sgn && s !== sgn) return false; sgn = s; }
-  return true;
-}
 const segPoly = s => { const d = sub(s.B, s.A), L = Math.hypot(...d), u = [d[0] / L, d[1] / L], n = [-u[1] * s.w / 2, u[0] * s.w / 2], h = s.w / 2;
   const A = [s.A[0] - u[0] * h, s.A[1] - u[1] * h], B = [s.B[0] + u[0] * h, s.B[1] + u[1] * h];
   return [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]]; };

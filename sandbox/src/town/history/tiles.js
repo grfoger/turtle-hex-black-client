@@ -3,18 +3,14 @@
 // Совместимость: S только с S; W и O — друг с другом и сами с собой.
 // Шаги: улицы от выходов квартала прокладываются по плиткам (прямо, плавные повороты на 60°) → к улицам торцом
 // пристраиваются дома из 1–3 плиток (фасад 5,2 м, вглубь 10–30 м) → остальное — дворы.
-import { CHILD_OFFSETS, toPx, childRound, portXY } from '../core/hex.js';
-import { rngFrom, strHash } from '../core/random.js';
-import { edgeStreets } from './town.js';
-import { QR } from './quarter.js';
-import { frame, rectPoly } from './walls.js';
+import { CHILD_OFFSETS, childRound, portXY } from '../../core/hex.js';
+import { rngFrom, strHash } from '../../core/random.js';
+import { edgeStreets } from '../town.js';
+import { QR, R10, NB, tileCenter } from '../geom.js';
+import { frame, rectPoly } from '../walls.js';
 
-export const R10 = 10 / Math.sqrt(3);                                   // радиус плитки 10 м
-export const NB = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];    // сосед через ребро k (нормаль 60k+30°)
 const KE = [0, 5, 4, 3, 2, 1];                                           // ребро квартала e (hex.js DIRS) → номер ребра плитки
 const K = (q, r) => q + ',' + r;
-export const tileCenter = (q, r) => toPx(q, r, R10);
-export const edgeMid = (q, r, k) => { const c = tileCenter(q, r), a = Math.PI / 3 * k + Math.PI / 6; return [c[0] + 5 * Math.cos(a), c[1] + 5 * Math.sin(a)]; };
 const FRONT = ['shop', 'dwelling', 'workshop', 'shop', 'bakery', 'dwelling'], MID = ['dwelling', 'bedroom', 'store'], BACK = ['kitchen', 'store', 'bedroom', 'kitchen'];
 
 export function buildTiles(Q, R, seed = 1) {

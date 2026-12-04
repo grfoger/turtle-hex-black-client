@@ -4,10 +4,9 @@
 // двери — точки на стенах (walls.js привязывает их к настоящим проходам между клетками 1 м).
 import { hexNorm } from '../core/hex.js';
 import { frame } from './walls.js';
-import { overlap } from './quarter.js';
 import { pieces } from './parcity.js';
-import { R10, tileCenter, edgeMid } from './tiles.js';
 import { street, rowsFill } from './rows.js';
+import { overlap, R10, tileCenter, edgeMid } from './geom.js';
 
 const EPS = 1e-6;
 export const PIECES = Object.fromEntries(pieces().filter(p => p.id === 'T' || p.id === 'L').map(p => [p.id, p]));

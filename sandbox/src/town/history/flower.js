@@ -4,10 +4,10 @@
 //   wall — общая стена: дом стоит вплотную, его стена лежит на ребре (сосед ставит свою туда же);
 //   blank — глухая граница с нейтральной полосой 1,5 м без построек.
 // Стены — по правилам walls.js (углы 30°·k, «удобные» прямые решётки), двери, арки и окна — в настоящих проходах клеток.
-import { hexNorm } from '../core/hex.js';
-import { rngFrom, strHash } from '../core/random.js';
-import { frame, rectPoly } from './walls.js';
-import { overlap } from './quarter.js';
+import { hexNorm } from '../../core/hex.js';
+import { rngFrom, strHash } from '../../core/random.js';
+import { frame, rectPoly } from '../walls.js';
+import { overlap, dSeg } from '../geom.js';
 
 export const R10 = 10 / Math.sqrt(3);    // радиус гекса 10 м
 export const BAND = 1.5;                 // нейтральная полоса у глухой границы, м
@@ -21,16 +21,9 @@ export const EDGES = (() => { const out = []; for (const [x, y] of CELLS10) { co
   P.forEach((v, k) => { const w = P[(k + 1) % 6], m = [(v[0] + w[0]) / 2, (v[1] + w[1]) / 2];
     if (!CELLS10.some(([cx, cy]) => (cx !== x || cy !== y) && Math.hypot(m[0] - cx, m[1] - cy) < R10)) out.push({ a: v, b: w, m, cell: deg(x, y), dir: deg(m[0] - x, m[1] - y) }); }); } return out; })();
 export const inFlower = (x, y) => CELLS10.some(([cx, cy]) => hexNorm(x - cx, y - cy, R10) <= 1 + 1e-7);
-const dSeg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 const segPoly = (A, B, w) => { const d = [B[0] - A[0], B[1] - A[1]], L = Math.hypot(...d), n = [-d[1] / L * w / 2, d[0] / L * w / 2];
   return [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]]; };
 
-export const ROOM = {
-  shop: { name: 'Лавка', floor: 'plank' }, dwelling: { name: 'Горница', floor: 'plank' }, kitchen: { name: 'Кухня', floor: 'tile' },
-  workshop: { name: 'Мастерская', floor: 'stone' }, bakery: { name: 'Пекарня', floor: 'tile' }, bedroom: { name: 'Спальня', floor: 'plank' },
-  tavern: { name: 'Зал таверны', floor: 'plank' }, store: { name: 'Кладовая', floor: 'stone' }, hall: { name: 'Зал гильдии', floor: 'tile' },
-  stable: { name: 'Конюшня', floor: 'stone' }, market: { name: 'Крытый рынок', floor: 'stone' },
-};
 const FRONTS = ['shop', 'dwelling', 'workshop', 'shop', 'bakery', 'dwelling'], BACKS = ['kitchen', 'store', 'bedroom', 'kitchen'], WINGS = ['workshop', 'kitchen', 'bedroom', 'store'];
 
 // варианты цветка: коды рёбер ('cell:dir' → код) и что строить

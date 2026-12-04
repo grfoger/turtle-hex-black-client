@@ -3,11 +3,9 @@
 import { hexPts } from '../core/hex.js';
 import { rngFrom, strHash } from '../core/random.js';
 import { buildMap } from './walls.js';
-import { inPoly } from './quarter.js';
-import { cobbles, dSeg, barrel, crate, furnish } from './paint.js';
-import { ROOM } from './flower.js';
-import { R10, tileCenter } from './tiles.js';
+import { cobbles, barrel, crate, furnish, ROOM } from './paint.js';
 import { PIECES, PLANS, inPiece } from './drawings.js';
+import { inPoly, dSeg, R10, tileCenter } from './geom.js';
 
 const f2 = v => v.toFixed(3), P2 = p => f2(p[0]) + ',' + f2(p[1]), pts = poly => poly.map(P2).join(' ');
 export const PID = { block: 'T', wing: 'L', block2: 'T', wing2: 'L', block3: 'T', wing3: 'L' };

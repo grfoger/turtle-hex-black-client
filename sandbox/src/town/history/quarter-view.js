@@ -1,10 +1,11 @@
 // Просмотр квартала: векторный план 100 м и его растеризация в клетки 1 м (стены — по правилам walls.js).
-import { DIRS, hexPts, hexNorm } from '../core/hex.js';
-import { setSeed } from '../core/random.js';
-import { CELL, DISTRICTS } from './modules.js';
-import { town } from './town.js';
-import { QR, buildQuarterPlan, inPoly } from './quarter.js';
-import { S, buildMap, cellAt } from './walls.js';
+import { DIRS, hexPts, hexNorm } from '../../core/hex.js';
+import { setSeed } from '../../core/random.js';
+import { CELL } from './modules.js';
+import { town, DISTRICTS } from '../town.js';
+import { buildQuarterPlan } from './quarter.js';
+import { S, buildMap, cellAt } from '../walls.js';
+import { QR, inPoly } from '../geom.js';
 
 const $ = id => document.getElementById(id), svg = $('svg'), prm = new URLSearchParams(location.search);
 const seed = +prm.get('seed') || 1; town.R = +prm.get('R') || 4;

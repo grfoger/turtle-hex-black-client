@@ -9,8 +9,7 @@
 import { CHILD_OFFSETS, childRound, toPx, DIRS, portXY, canonEdge } from '../core/hex.js';
 import { rngFrom, strHash, hash } from '../core/random.js';
 import { edgeStreets, inTown } from './town.js';
-import { QR } from './quarter.js';
-import { R10, NB, tileCenter } from './tiles.js';
+import { QR, R10, NB, tileCenter } from './geom.js';
 
 const K = (q, r) => q + ',' + r, KE = [0, 5, 4, 3, 2, 1], NS = strHash('parcity');
 const ad = (a, b) => Math.min(Math.abs(a - b), 6 - Math.abs(a - b));
@@ -19,7 +18,6 @@ const ad = (a, b) => Math.min(Math.abs(a - b), 6 - Math.abs(a - b));
 // с соседом (улица по перпендикуляру к ребру идёт прямо в блок).
 const BASE = 'TTTTTTTTTTTTTTLTTTRTTTTLTTTRLTTTTRLTTTRLTTTTRLLBBBRRLBBBBRLLBBBRRLBBBBRLBBBRLBBBBRLBBBRBBBBLBBBRBBBB';
 export const MODS = ['T', 'B', 'L', 'R'];
-export const MOD_NAME = { T: 'блок', B: 'блок', L: 'крыло', R: 'крыло' };
 const baseMap = new Map(CHILD_OFFSETS.map(([q, r], i) => [K(q, r), BASE[i]]));
 const owned = new Set(CHILD_OFFSETS.map(([q, r]) => K(q, r)));
 const rot = ([q, r]) => [-r, q + r], mir = ([q, r]) => [-q, r + q];   // поворот на 60°: ребро k → k+1; зеркало: k → 2−k

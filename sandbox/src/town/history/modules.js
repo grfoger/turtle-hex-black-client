@@ -1,7 +1,7 @@
 // Библиотека кварталов: типы клеток 10 м, районы и ручные модули.
 // Модуль задаёт только 91 внутреннюю клетку квартала (100 м); 18 клеток на гранях (по 3 на грань — точки выхода)
 // решает ребро, поэтому модуль можно поворачивать (×6) и отражать (×2).
-import { toPx, hexNorm, DIRS, K, childRound, portXY } from '../core/hex.js';
+import { toPx, hexNorm, DIRS, K, childRound, portXY } from '../../core/hex.js';
 
 // ---- типы клеток 10 м ----
 export const CELL = {
@@ -138,16 +138,3 @@ export const MODULES = [
     '   h . . h   ']),
 ];
 export const MODULE = Object.fromEntries(MODULES.map(m => [m.id, m]));
-
-// ---- районы: особые берут ручные модули, обычные строятся по шаблону ----
-// density — шанс улицы на ребре; jitter — извилистость улиц; alleys — число переулков;
-// front/back — что стоит вдоль улицы и в глубине квартала: [тип, вероятность, иначе тип]
-export const DISTRICTS = {
-  market: { name: 'Рынок', color: '#e3a64a', modules: ['market'], density: 1 },
-  townhall: { name: 'Ратуша', color: '#8e3b46', modules: ['townhall'], density: 0.7 },
-  temple: { name: 'Храм', color: '#6d63a8', modules: ['temple'], density: 0.6 },
-  tavern: { name: 'Таверна', color: '#c0662b', modules: ['tavern'], density: 0.6 },
-  rich: { name: 'Богатые дома', color: '#9c5a3c', density: 0.4, jitter: 0.4, alleys: 1, front: ['H', 0.85, 'g'], back: ['g', 1, 'g'], fill: 'H' },
-  middle: { name: 'Средний достаток', color: '#b89270', density: 0.5, jitter: 1, alleys: 1, front: ['h', 0.92, 'S'], back: ['h', 0.45, 'g'], fill: 'h' },
-  poor: { name: 'Бедняки', color: '#958b7e', density: 0.55, jitter: 2.2, alleys: 3, front: ['p', 1, 'p'], back: ['p', 0.75, 'g'], fill: 'p' },
-};

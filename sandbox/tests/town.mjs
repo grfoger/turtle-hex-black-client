@@ -6,7 +6,7 @@ import { setSeed } from '../src/core/random.js';
 import { renderDrawing } from '../src/town/drawing-svg.js';
 import { PLANS } from '../src/town/drawings.js';
 import { buildParCity } from '../src/town/parcity.js';
-import { buildTown } from '../src/town/town.js';
+import { buildTown } from '../src/town/history/cell-town.js';
 import { patterns } from '../src/town/paint.js';
 
 const fnv = (str, h = 2166136261) => { for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; };

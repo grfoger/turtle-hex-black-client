@@ -1,11 +1,11 @@
 // Отрисовка модуля-цветка в стиле «настольная игра», без крыш (крыши — отдельный слой).
 // Стены, двери и окна берутся из walls.js: всё стоит на клетках 1 м.
-import { DIRS, hexPts } from '../core/hex.js';
-import { rngFrom, strHash } from '../core/random.js';
-import { S, buildMap, cellAt, frame } from './walls.js';
-import { inPoly } from './quarter.js';
-import { patterns, cobbles, dSeg, barrel, crate, furnish } from './paint.js';
-import { CELLS10, R10, EDGES, BAND, ROOM, VARIANTS, inFlower, buildFlowerPlan } from './flower.js';
+import { hexPts } from '../../core/hex.js';
+import { rngFrom, strHash } from '../../core/random.js';
+import { S, buildMap, cellAt } from '../walls.js';
+import { patterns, cobbles, barrel, crate, furnish, ROOM } from '../paint.js';
+import { CELLS10, EDGES, BAND, VARIANTS, inFlower, buildFlowerPlan } from './flower.js';
+import { inPoly, dSeg, R10 } from '../geom.js';
 
 const $ = id => document.getElementById(id), svg = $('svg');
 const f2 = v => v.toFixed(3), P2 = p => f2(p[0]) + ',' + f2(p[1]), pts = poly => poly.map(P2).join(' ');
